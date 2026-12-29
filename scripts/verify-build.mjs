@@ -32,6 +32,28 @@ assert.equal(commands[0].name, 'vercel')
 // account API against an in-memory settings namespace and credential store.
 let clientDefinition
 const localStorageValues = new Map()
+const styleElements = new Map()
+globalThis.document = {
+  querySelector(selector) {
+    const match = /^style\[data-plugin-css="([^"]+)"\]$/.exec(selector)
+    return match ? styleElements.get(match[1]) ?? null : null
+  },
+  createElement(tagName) {
+    return {
+      tagName,
+      dataset: {},
+      textContent: '',
+      remove() {
+        if (this.dataset.pluginCss) styleElements.delete(this.dataset.pluginCss)
+      },
+    }
+  },
+  head: {
+    appendChild(element) {
+      if (element.dataset.pluginCss) styleElements.set(element.dataset.pluginCss, element)
+    },
+  },
+}
 globalThis.window = {
   localStorage: {
     getItem(key) { return localStorageValues.has(key) ? localStorageValues.get(key) : null },
@@ -256,6 +278,11 @@ const clientCtx = {
   },
 }
 clientMod.apply(clientCtx)
+const pluginStyle = styleElements.get('dsh-vercel-token-pass/styles')
+assert.ok(pluginStyle, 'plugin stylesheet is injected globally at apply time')
+assert.match(pluginStyle.textContent, /\.vp-group\{/)
+assert.match(pluginStyle.textContent, /\.vp-group\+\.vp-group\{/)
+assert.match(pluginStyle.textContent, /\.vp-foot\{/)
 assert.equal(locales[0]?.ns, 'settings.vercel')
 assert.ok(locales[0]?.dictionaries.en && locales[0]?.dictionaries.zh)
 const section = slots.find((slot) => slot.options.name === 'settings.section')

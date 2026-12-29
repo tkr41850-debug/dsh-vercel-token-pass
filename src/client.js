@@ -333,7 +333,7 @@ window.__ModuleLoader__.load({
     };
 
     const CSS = `
-.vp-settings{max-width:720px;margin-bottom:-24px;display:flex;flex-direction:column;gap:14px;color:var(--dsw-alias-label-primary);font-size:13px;line-height:20px;-webkit-font-smoothing:antialiased}
+.vp-settings{max-width:720px;margin-bottom:-24px;display:flex;flex-direction:column;gap:14px;color:var(--dsw-alias-label-primary);font-size:13px;line-height:20px;-webkit-font-smoothing:antialiased;-moz-osx-font-smoothing:grayscale}
 .vp-header{display:flex;flex-direction:column;gap:6px;padding-top:2px}
 .vp-titleRow{display:flex;align-items:center;gap:8px;flex-wrap:wrap}
 .vp-title{margin:0;font-size:16px;font-weight:500;line-height:24px;letter-spacing:-.01em;color:var(--dsw-alias-label-primary)}
@@ -344,11 +344,11 @@ window.__ModuleLoader__.load({
 .vp-error{border-color:var(--dsw-alias-state-error-primary);color:var(--dsw-alias-state-error-primary)}
 .vp-notice{border-color:var(--dsw-alias-state-success-primary,#2f9e44);color:var(--dsw-alias-state-success-primary,#2f9e44)}
 .vp-groups{display:flex;flex-direction:column}
-.vp-group{display:flex;flex-direction:column;gap:8px;border-top:.5px solid var(--dsw-alias-border-l2);padding-top:14px}
-.vp-group:first-child{border-top:0;padding-top:0}
+.vp-group{display:flex;flex-direction:column;gap:8px}
+.vp-group+.vp-group{border-top:.5px solid var(--dsw-alias-border-l2);padding-top:14px}
 .vp-groupHead{display:flex;align-items:center;gap:8px;min-height:28px}
 .vp-groupHeading{flex:1;min-width:0;margin:0;font:inherit;display:flex}
-.vp-disclosure{box-sizing:border-box;flex:1;align-items:center;gap:8px;min-width:0;min-height:28px;padding:0;border:0;border-radius:8px;background:0 0;color:inherit;font:inherit;text-align:left;cursor:pointer;display:flex}
+.vp-disclosure{box-sizing:border-box;flex:1;align-items:center;gap:8px;min-width:0;min-height:28px;padding:0;border:0;border-radius:var(--dsw-radius-sm,8px);background:0 0;color:inherit;font:inherit;text-align:left;cursor:pointer;display:flex}
 .vp-disclosure:focus-visible{outline:2px solid var(--dsw-alias-state-business-primary);outline-offset:2px}
 .vp-groupTitle{flex:none;margin:0;color:var(--dsw-alias-label-primary);font-size:14px;font-weight:500;line-height:22px;white-space:nowrap}
 .vp-groupSummary{min-width:0;overflow:hidden;text-overflow:ellipsis;color:var(--dsw-alias-label-tertiary);font-size:12px;font-weight:400;line-height:18px;font-variant-numeric:tabular-nums;white-space:nowrap}
@@ -359,13 +359,13 @@ window.__ModuleLoader__.load({
 .vp-groupBody[hidden]{display:none}
 .vp-accountGroupBody{padding-left:0;gap:8px}
 .vp-rows{display:flex;flex-direction:column}
-.vp-settingRow{display:flex;align-items:center;gap:24px;padding:12px 0}
+.vp-settingRow{display:flex;flex-wrap:nowrap;align-items:center;gap:24px;padding:12px 0}
 .vp-settingText{flex:1 1 auto;display:flex;flex-direction:column;gap:2px;min-width:0}
 .vp-rowTitleLine{display:flex;align-items:center;gap:4px;min-width:0}
 .vp-rowTitle{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;color:var(--dsw-alias-label-primary);font-size:13px;font-weight:500;line-height:20px}
 .vp-rowDesc{color:var(--dsw-alias-label-tertiary);font-size:12px;line-height:18px}
 .vp-rowError{margin:0;color:var(--dsw-alias-state-error-primary);font-size:12px;line-height:18px}
-.vp-rowControl{flex:none;display:flex;align-items:center;justify-content:flex-end;gap:8px;min-width:0}
+.vp-rowControl{flex:none;display:inline-flex;align-items:center;justify-content:flex-end;gap:8px;margin-left:auto;min-width:0}
 .vp-rowControlGroup{display:flex;align-items:center;justify-content:flex-end;gap:8px;min-width:0}
 .vp-resetLink{padding:0;border:0;background:0 0;color:var(--dsw-alias-label-secondary);font:inherit;font-size:12px;line-height:18px;cursor:pointer}
 .vp-resetLink:hover:not(:disabled){color:var(--dsw-alias-label-primary)}
@@ -1134,6 +1134,24 @@ window.__ModuleLoader__.load({
         h("path", { d: "M8 2.5 14.2 13H1.8L8 2.5Z", stroke: "currentColor", strokeWidth: 1.3, strokeLinejoin: "round" }));
     }
 
+    // Install the stylesheet once for the whole plugin, like CommandCode does.
+    // Putting it inside the settings page meant the sidebar card lost its CSS
+    // whenever the settings section was closed.
+    function injectCss(id, css) {
+      if (typeof document === "undefined") return () => {};
+      const existing = document.querySelector(`style[data-plugin-css="${id}"]`);
+      if (existing !== null) {
+        if (existing.textContent !== css) existing.textContent = css;
+        return () => {};
+      }
+      const tag = document.createElement("style");
+      tag.dataset.plugin = "dsh-vercel-token-pass";
+      tag.dataset.pluginCss = id;
+      tag.textContent = css;
+      document.head.appendChild(tag);
+      return () => tag.remove();
+    }
+
     const TOKEN_PASS_ALLOWANCE = {
       "zai/glm-5.3": 100,
       "zai/glm-5.4": 75,
@@ -1308,7 +1326,8 @@ window.__ModuleLoader__.load({
           };
           window.addEventListener("dsh-vercel-usage", onUsage);
         }
-        if (typeof setInterval === "function" && typeof document !== "undefined") {
+        if (typeof setInterval === "function" && typeof document !== "undefined"
+          && typeof document.addEventListener === "function") {
           timer = setInterval(() => {
             if (document.visibilityState !== "hidden") void refresh();
           }, 300000);
@@ -1512,7 +1531,6 @@ window.__ModuleLoader__.load({
 
       if (loading && state === null) {
         return h("section", { className: "vp-settings", "aria-label": t("title") },
-          h("style", null, CSS),
           h("div", { className: "vp-header" },
             h("div", { className: "vp-titleRow" },
               h("h2", { className: "vp-title" }, t("title")),
@@ -2156,7 +2174,6 @@ window.__ModuleLoader__.load({
       ];
 
       return h("section", { className: "vp-settings", "aria-label": t("title") },
-        h("style", null, CSS),
         h("div", { className: "vp-header" },
           h("div", { className: "vp-titleRow" },
             h("h2", { className: "vp-title" }, t("title")),
@@ -2184,6 +2201,7 @@ window.__ModuleLoader__.load({
 
     function apply(ctx) {
       ctx.effect(() => ctx.locale.register("settings.vercel", { en: EN, zh: ZH }), "dsh-vercel-token-pass: settings copy");
+      ctx.effect(() => injectCss("dsh-vercel-token-pass/styles", CSS), "dsh-vercel-token-pass: styles");
       ctx.inject(["remote.settings", "remote.credentials"], (remoteCtx) => {
         let usageNamespace;
         let usageMountError = "";

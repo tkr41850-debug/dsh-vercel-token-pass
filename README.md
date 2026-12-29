@@ -81,7 +81,7 @@ You can also install a tagged release tarball from the GitHub Releases page:
 
 ```sh
 dsh plugin --profile web add \
-  https://github.com/tkr41850-debug/dsh-vercel-token-pass/releases/download/v0.6.1/dsh-vercel-token-pass-0.6.1.tgz
+  https://github.com/tkr41850-debug/dsh-vercel-token-pass/releases/download/v0.6.2/dsh-vercel-token-pass-0.6.2.tgz
 ```
 
 For local development, clone this repository and link the checkout:
