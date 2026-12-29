@@ -325,6 +325,11 @@ export class VercelAdapter extends LlmAdapter {
     return listVercelModels(provider, this.getConfig(), this.fetchImpl, signal, await this.catalog(signal))
   }
 
+  /** Live catalog rows, including pricing from `/v1/models`, for Host surfaces. */
+  async modelCatalog(signal?: AbortSignal): Promise<readonly VercelCatalogModel[]> {
+    return this.catalog(signal)
+  }
+
   override async resolveModel(provider: string, model: string, signal?: AbortSignal): Promise<LlmResolvedModelInfo> {
     return resolveVercelModel(provider, model, this.getConfig(), this.fetchImpl, signal, await this.catalog(signal))
   }

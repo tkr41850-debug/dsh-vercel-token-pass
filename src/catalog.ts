@@ -22,6 +22,30 @@ export interface VercelCatalogModel {
   reasoningEfforts: readonly string[]
   featured: boolean
   temperature: boolean
+  pricing?: VercelModelPricing
+}
+
+export interface VercelPriceTier {
+  cost: string
+  min?: number
+  max?: number
+}
+
+export interface VercelPriceRate {
+  input?: string
+  output?: string
+  inputCacheRead?: string
+  inputCacheWrite?: string
+  inputTiers?: VercelPriceTier[]
+  outputTiers?: VercelPriceTier[]
+  inputCacheReadTiers?: VercelPriceTier[]
+  inputCacheWriteTiers?: VercelPriceTier[]
+}
+
+export interface VercelModelPricing extends VercelPriceRate {
+  variesByProvider?: boolean
+  fast?: VercelPriceRate
+  regional?: Record<string, VercelPriceRate>
 }
 
 /** Token Pass featured models, in the order shown by the provider. */
@@ -60,6 +84,67 @@ function positiveNumber(value: unknown): number | undefined {
   return typeof value === 'number' && Number.isFinite(value) && value > 0 ? value : undefined
 }
 
+function priceString(value: unknown): string | undefined {
+  if (typeof value === 'string' && value !== '') return value
+  if (typeof value === 'number' && Number.isFinite(value)) return String(value)
+  return undefined
+}
+
+function priceTiers(raw: unknown): VercelPriceTier[] | undefined {
+  if (!Array.isArray(raw)) return undefined
+  const tiers: VercelPriceTier[] = []
+  for (const item of raw) {
+    if (!isRecord(item)) continue
+    const cost = priceString(item.cost)
+    if (cost === undefined) continue
+    const tier: VercelPriceTier = { cost }
+    if (typeof item.min === 'number' && Number.isFinite(item.min)) tier.min = item.min
+    if (typeof item.max === 'number' && Number.isFinite(item.max)) tier.max = item.max
+    tiers.push(tier)
+  }
+  return tiers.length > 0 ? tiers : undefined
+}
+
+function parsePriceRate(raw: unknown): VercelPriceRate | undefined {
+  if (!isRecord(raw)) return undefined
+  const rate: VercelPriceRate = {}
+  const input = priceString(raw.input)
+  const output = priceString(raw.output)
+  const cacheRead = priceString(raw.input_cache_read)
+  const cacheWrite = priceString(raw.input_cache_write)
+  if (input !== undefined) rate.input = input
+  if (output !== undefined) rate.output = output
+  if (cacheRead !== undefined) rate.inputCacheRead = cacheRead
+  if (cacheWrite !== undefined) rate.inputCacheWrite = cacheWrite
+  const inputTiers = priceTiers(raw.input_tiers)
+  const outputTiers = priceTiers(raw.output_tiers)
+  const cacheReadTiers = priceTiers(raw.input_cache_read_tiers)
+  const cacheWriteTiers = priceTiers(raw.input_cache_write_tiers)
+  if (inputTiers !== undefined) rate.inputTiers = inputTiers
+  if (outputTiers !== undefined) rate.outputTiers = outputTiers
+  if (cacheReadTiers !== undefined) rate.inputCacheReadTiers = cacheReadTiers
+  if (cacheWriteTiers !== undefined) rate.inputCacheWriteTiers = cacheWriteTiers
+  return Object.keys(rate).length > 0 ? rate : undefined
+}
+
+/** Normalize the `/v1/models` pricing block (USD per token, as decimal strings). */
+export function parseVercelPricing(raw: unknown): VercelModelPricing | undefined {
+  if (!isRecord(raw)) return undefined
+  const pricing: VercelModelPricing = { ...(parsePriceRate(raw) ?? {}) }
+  if (raw.varies_by_provider === true) pricing.variesByProvider = true
+  const fast = parsePriceRate(raw.fast)
+  if (fast !== undefined) pricing.fast = fast
+  if (isRecord(raw.regional)) {
+    const regional: Record<string, VercelPriceRate> = {}
+    for (const [region, value] of Object.entries(raw.regional)) {
+      const rate = parsePriceRate(value)
+      if (rate !== undefined) regional[region] = rate
+    }
+    if (Object.keys(regional).length > 0) pricing.regional = regional
+  }
+  return Object.keys(pricing).length > 0 ? pricing : undefined
+}
+
 function stringList(value: unknown): string[] {
   return Array.isArray(value) ? value.filter((item): item is string => typeof item === 'string' && item !== '') : []
 }
@@ -95,6 +180,7 @@ export function parseVercelCatalog(payload: unknown): VercelCatalogModel[] {
     const name = typeof raw.name === 'string' && raw.name.trim() !== '' ? raw.name.trim() : id
     const contextWindow = positiveNumber(raw.context_window)
     const maxTokens = positiveNumber(raw.max_tokens)
+    const pricing = parseVercelPricing(raw.pricing)
     const featured = FEATURED_ORDER.has(id as (typeof FEATURED_MODEL_IDS)[number])
     out.push({
       id,
@@ -106,6 +192,7 @@ export function parseVercelCatalog(payload: unknown): VercelCatalogModel[] {
       reasoningEfforts: reasoningEfforts(raw.reasoning_options),
       featured,
       temperature: raw.temperature !== false,
+      ...(pricing === undefined ? {} : { pricing }),
     })
   }
   return out

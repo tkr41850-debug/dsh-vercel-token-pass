@@ -2,15 +2,15 @@
 
 A standalone **DeepSeek Harness (DSH)** provider plugin for **[Vercel AI Gateway](https://vercel.com/docs/ai-gateway) / [Token Pass](https://vercel.com/docs/ai-gateway/token-pass)**.
 
-Forked and adapted from [`Mars-Sea/dsh-commandcode-provider`](https://github.com/Mars-Sea/dsh-commandcode-provider) (MIT). The DSH adapter contract, credential handling, model metadata, image transport, error taxonomy and settings plumbing are retained, while Command Code–only features (account pools, browser login, Command Code plan tiers, cost analytics and web-search backend) are replaced by Vercel AI Gateway equivalents where they exist. The Settings page keeps the upstream API-key-only account flow; browser sign-in and live quota cards are intentionally not ported. See the [feature audit](docs/FEATURE-AUDIT.md) for the complete mapping.
+Forked and adapted from [`Mars-Sea/dsh-commandcode-provider`](https://github.com/Mars-Sea/dsh-commandcode-provider) (MIT). The DSH adapter contract, credential handling, model metadata, image transport, error taxonomy and settings plumbing are retained, while Command Code–only features (account pools, browser login, Command Code plan tiers and web-search backend) are replaced by Vercel AI Gateway equivalents where they exist. The Settings page keeps the upstream API-key-only account flow (browser sign-in is not ported) and adds collapsible Accounts, Model display, Context and Advanced groups, live `/v1/credits` usage cards and live `/v1/models` list prices. See the [feature audit](docs/FEATURE-AUDIT.md) for the complete mapping.
 
 ## What it provides
 
 - Registers the `vercel` provider route and a Models-page card.
-- Uses Vercel's public `GET /v1/models` catalog for context windows, output limits, input modalities and reasoning effort levels, with an optional disk cache fallback (`modelsCachePath`).
+- Uses Vercel's public `GET /v1/models` catalog for context windows, output limits, input modalities, reasoning effort levels and **live per-model list prices**, with an optional disk cache fallback (`modelsCachePath`). The Model display group shows the fetched input/output/cache rates (USD per 1M tokens) with provider/tier caveats.
 - **Token Pass featured models only by default**; `visibleModels` selects an explicit picker allowlist and `featuredModelsOnly: false` lists the whole language catalog. Featured models carry a **Token Pass** badge.
 - OpenAI-compatible `POST /v1/chat/completions` streaming with text, reasoning, tool calls, usage and cache accounting; tool parameter schemas are normalized to an object root.
-- **Settings → Vercel AI Gateway**: add multiple API keys (standard or Token Pass-scoped) in the plugin menu; keys are stored in the local DSH credential store and never shown again, with one default account plus as many additional accounts as you add. Environment variables (`AI_GATEWAY_API_KEY`, `VERCEL_OIDC_TOKEN`) remain optional fallbacks. The page also shows live Token Pass remaining allowance, the 5-hour window, resets and AI Gateway credits via `GET /v1/credits`.
+- **Settings → Vercel AI Gateway**: collapsible **Accounts** (open by default), **Model display**, **Context** and **Advanced** groups with summaries like Command Code; fold state persists in browser storage. Add multiple API keys (standard or Token Pass-scoped) in the plugin menu; keys are stored in the local DSH credential store and never shown again, with one default account plus as many additional accounts as you add. Environment variables (`AI_GATEWAY_API_KEY`, `VERCEL_OIDC_TOKEN`) remain optional fallbacks. The page also shows live Token Pass remaining allowance, the 5-hour window, resets and AI Gateway credits via `GET /v1/credits`.
 - The same page exposes **Model display**, **Context** and **Advanced** settings (featured/visible models, display names, context and output limits, routing, sort, session affinity, caching, ZDR, reporting metadata, timeouts and cache path).
 - Reactive key rotation on 401/402/403/429, optional preferred-account pinning in the menu, and per-model `modelAccountRules` in profile config.
 - Optional AI Gateway provider routing via `providerOrder` / `providerOnly` / `providerSort` (`providerOptions.gateway.order` / `.only` / `.sort`), session affinity via `sessionAffinity`, caching via `caching: 'auto'`, and reporting metadata via `reportingUser` / `reportingTags`.
@@ -78,7 +78,7 @@ You can also install a tagged release tarball from the GitHub Releases page:
 
 ```sh
 dsh plugin --profile web add \
-  https://github.com/tkr41850-debug/dsh-vercel-token-pass/releases/download/v0.5.1/dsh-vercel-token-pass-0.5.1.tgz
+  https://github.com/tkr41850-debug/dsh-vercel-token-pass/releases/download/v0.5.2/dsh-vercel-token-pass-0.5.2.tgz
 ```
 
 For local development, clone this repository and link the checkout:
@@ -225,15 +225,17 @@ parts Vercel AI Gateway exposes. The full line-by-line mapping is in
 | Zero Data Retention (ZDR) | Adapted | `zdr` sends per-request `providerOptions.gateway.zeroDataRetention: true`; `zdrOverrides[model] === false` exempts a model. Team-wide ZDR remains in AI Gateway Settings; Token Pass featured requests already satisfy Vercel ZDR/disallow-prompt-training policies. |
 | Response usage/cache accounting | Adapted | OpenAI-compatible `usage` fields, including prompt-cache and reasoning tokens when returned |
 | Multi-key rotation | Adapted | `accounts`, `activeAccount`, `modelAccountRules`; reactive retry on 401/402/403/429 with per-account cooldowns. Browser sign-in remains dashboard/CLI only. Keys on the same team still share one Token Pass allowance. |
-| Custom cost analytics, price snapshots, web-search backend, TUI/Web settings client | Not ported | See audit for reasons; upstream's custom client stack and price tables were Command Code-specific |
+| Live model list prices | Adapted | `/v1/models` pricing is parsed and shown in Model display as USD per 1M tokens with provider/tier caveats. Upstream's local session/turn cost projection and price snapshots are not ported; `/v1/report` remains paid/opt-in. |
+| Custom usage analytics, web-search backend | Not ported | See audit for reasons; upstream's analytics views and price tables were Command Code-specific |
 
 Vercel's `GET /v1/credits` is the live source for balance, Token Pass remaining and the 5-hour window; the dashboard Token Pass tab remains authoritative for plan details. Vercel's `GET /v1/report` Custom Reporting API can aggregate cost/token usage by model, provider, tag or credential, but it is paid (Pro/Enterprise only, billed per query/write) and is not called automatically by this plugin. `/v1/generation` can look up one generation by id. Key creation/revocation is available through the Vercel REST API with a Vercel access token (`VERCEL_TOKEN`), not with an AI Gateway key; the plugin does not store or use a Vercel access token.
 
 ## Limitations
 
-- Command Code–specific features from upstream (browser sign-in, Command Code plan tiers/deals, Command Code usage-analysis views, standalone web-search backend, model snapshot/price sync) are intentionally not part of this fork; see [`docs/FEATURE-AUDIT.md`](docs/FEATURE-AUDIT.md).
+- Command Code–specific features from upstream (browser sign-in, Command Code plan tiers/deals, Command Code usage-analysis views, standalone web-search backend, vendored model snapshot/price sync) are intentionally not part of this fork; see [`docs/FEATURE-AUDIT.md`](docs/FEATURE-AUDIT.md).
 - Only the OpenAI-compatible Chat Completions surface is used; Anthropic Messages and OpenAI Responses are not implemented.
 - Model catalog metadata is advisory; `featuredModelsOnly`/`visibleModels` only filter the picker, while exact non-featured model ids can still be routed directly if requested.
+- List prices are live from `/v1/models`, but they are not a bill: Token Pass, provider-specific routing, regions, fast tiers and tiered context pricing can change the actual charge. Local session/turn cost estimates and Vercel's paid `/v1/report` analytics are not implemented.
 - The Vercel Custom Reporting usage analysis (`GET /v1/report`) is not wired into the settings page: it is paid and plan-gated, so the plugin leaves it opt-in future work. Token Pass allowance percentages/plan tiers are not returned by `/v1/credits`; the dashboard Token Pass tab remains authoritative.
 
 ## License

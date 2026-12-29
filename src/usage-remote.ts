@@ -8,14 +8,17 @@
 import type { Context } from '@deepseek-ai/cordis'
 import { TypertRemoteService } from '@deepseek-ai/dsh-typert-protocol'
 import type { AccountCreditsResult, VercelCreditsReport } from './credits.ts'
+import type { VercelPriceReport, VercelPriceRow } from './model-prices.ts'
 
 export const USAGE_REMOTE_PACKAGE = 'dsh-vercel-token-pass'
 export const USAGE_REMOTE_SERVICE = 'vercelUsage'
 export const USAGE_REMOTE_NAMESPACE = 'vercel'
 export const CREDITS_ENDPOINT = 'vercel/credits'
+export const PRICES_ENDPOINT = 'vercel/prices'
 
 export interface UsageRemoteDeps {
   credits: () => Promise<VercelCreditsReport>
+  prices: () => Promise<VercelPriceReport>
 }
 
 function record(value: unknown, field: string): Record<string, unknown> {
@@ -123,6 +126,86 @@ export const CREDITS_DESCRIPTOR = {
   result: makeCodec(`${USAGE_REMOTE_PACKAGE}#VercelCreditsReport`, creditsResultSchema),
 }
 
+function optionalPriceString(source: Record<string, unknown>, key: string, field: string): string | undefined {
+  const value = source[key]
+  if (value === undefined) return undefined
+  if (typeof value !== 'string') throw new TypeError(`vercel/prices result: invalid ${field}`)
+  return value
+}
+
+function parsePriceTier(value: unknown, field: string) {
+  const source = record(value, field)
+  const cost = stringField(source, 'cost', `${field}.cost`)
+  const tier: { cost: string; min?: number; max?: number } = { cost }
+  if (source.min !== undefined) {
+    if (typeof source.min !== 'number' || !Number.isFinite(source.min)) throw new TypeError(`vercel/prices result: invalid ${field}.min`)
+    tier.min = source.min
+  }
+  if (source.max !== undefined) {
+    if (typeof source.max !== 'number' || !Number.isFinite(source.max)) throw new TypeError(`vercel/prices result: invalid ${field}.max`)
+    tier.max = source.max
+  }
+  return tier
+}
+
+function parsePriceTiers(source: Record<string, unknown>, key: string, field: string) {
+  const value = source[key]
+  if (value === undefined) return undefined
+  if (!Array.isArray(value)) throw new TypeError(`vercel/prices result: invalid ${field}`)
+  return value.map((tier, index) => parsePriceTier(tier, `${field}[${index}]`))
+}
+
+function parsePriceRow(value: unknown, field: string): VercelPriceRow {
+  const source = record(value, field)
+  const row: VercelPriceRow = {
+    id: stringField(source, 'id', `${field}.id`),
+    name: stringField(source, 'name', `${field}.name`),
+    featured: booleanField(source, 'featured', `${field}.featured`),
+  }
+  const input = optionalPriceString(source, 'input', `${field}.input`)
+  const output = optionalPriceString(source, 'output', `${field}.output`)
+  const inputCacheRead = optionalPriceString(source, 'inputCacheRead', `${field}.inputCacheRead`)
+  const inputCacheWrite = optionalPriceString(source, 'inputCacheWrite', `${field}.inputCacheWrite`)
+  const fastInput = optionalPriceString(source, 'fastInput', `${field}.fastInput`)
+  const fastOutput = optionalPriceString(source, 'fastOutput', `${field}.fastOutput`)
+  if (input !== undefined) row.input = input
+  if (output !== undefined) row.output = output
+  if (inputCacheRead !== undefined) row.inputCacheRead = inputCacheRead
+  if (inputCacheWrite !== undefined) row.inputCacheWrite = inputCacheWrite
+  if (fastInput !== undefined) row.fastInput = fastInput
+  if (fastOutput !== undefined) row.fastOutput = fastOutput
+  const inputTiers = parsePriceTiers(source, 'inputTiers', `${field}.inputTiers`)
+  const outputTiers = parsePriceTiers(source, 'outputTiers', `${field}.outputTiers`)
+  if (inputTiers !== undefined) row.inputTiers = inputTiers
+  if (outputTiers !== undefined) row.outputTiers = outputTiers
+  if (source.variesByProvider !== undefined) row.variesByProvider = booleanField(source, 'variesByProvider', `${field}.variesByProvider`)
+  return row
+}
+
+/** Strict result codec shared with the client price descriptor. */
+export const pricesResultSchema = {
+  parse(value: unknown): VercelPriceReport {
+    const wrapper = record(value, 'result')
+    const result = record(wrapper.result, 'result')
+    if (!Array.isArray(result.models)) throw new TypeError('vercel/prices result: invalid models')
+    const models = result.models.map((row, index) => parsePriceRow(row, `models[${index}]`))
+    if (typeof result.fetchedAt !== 'number' || !Number.isFinite(result.fetchedAt)) {
+      throw new TypeError('vercel/prices result: invalid fetchedAt')
+    }
+    return { models, fetchedAt: result.fetchedAt }
+  },
+}
+
+export const PRICES_DESCRIPTOR = {
+  id: `${USAGE_REMOTE_PACKAGE}#${PRICES_ENDPOINT}`,
+  service: USAGE_REMOTE_SERVICE,
+  namespace: USAGE_REMOTE_NAMESPACE,
+  method: 'prices',
+  invocation: { kind: 'direct' },
+  parameters: [],
+  result: makeCodec(`${USAGE_REMOTE_PACKAGE}#VercelPriceReport`, pricesResultSchema),
+}
+
 export class VercelUsageService extends TypertRemoteService {
   constructor(ctx: Context, private readonly deps: UsageRemoteDeps) {
     super(ctx, USAGE_REMOTE_SERVICE, { namespace: USAGE_REMOTE_NAMESPACE })
@@ -130,6 +213,10 @@ export class VercelUsageService extends TypertRemoteService {
 
   async credits(): Promise<VercelCreditsReport> {
     return this.deps.credits()
+  }
+
+  async prices(): Promise<VercelPriceReport> {
+    return this.deps.prices()
   }
 }
 
@@ -145,7 +232,7 @@ export function applyUsageRemote(ctx: Context, deps: UsageRemoteDeps): void {
       face: 'host',
       schemas: [],
       model: { services: [], events: [], objects: [] },
-      invocations: [CREDITS_DESCRIPTOR],
+      invocations: [CREDITS_DESCRIPTOR, PRICES_DESCRIPTOR],
     })
     remoteCtx.effect(() => () => { unregister() }, 'dsh-vercel-token-pass: usage remote')
   })

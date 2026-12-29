@@ -15,6 +15,7 @@ window.__ModuleLoader__.load({
       noSignIn: "Browser sign-in is not supported. Create an API key in the Vercel dashboard and paste it here.",
       loading: "Loading provider settings…",
       refresh: "Refresh",
+      accountsTitle: "Accounts",
       defaultAccount: "Default account",
       account: "Account",
       configured: "Configured",
@@ -97,6 +98,21 @@ window.__ModuleLoader__.load({
       invalidNumber: "Enter a positive whole number.",
       invalidMap: "Use one model=value pair per line.",
       usageNote: "Credits and Token Pass figures are read from Vercel's /v1/credits using each account's key.",
+      accountOne: "account",
+      accountMany: "accounts",
+      inDisplayRange: "in display range",
+      featuredOnlySummary: "featured Token Pass models",
+      allModelsSummary: "all models",
+      customized: "customized",
+      pricesTitle: "Live list prices (USD per 1M tokens)",
+      pricesLoading: "Loading model prices…",
+      pricesUnavailable: "Model prices are unavailable.",
+      pricesNote: "From Vercel /v1/models. Gateway list prices can vary by provider, region, fast tier or context window; actual Token Pass and credit charges may differ.",
+      priceInput: "in",
+      priceOutput: "out",
+      priceCacheRead: "cache read",
+      priceVaries: "varies by provider",
+      priceTiered: "tiered",
     };
     const ZH = {
       nav: "Vercel AI Gateway",
@@ -105,6 +121,7 @@ window.__ModuleLoader__.load({
       noSignIn: "不支持浏览器登录。请在 Vercel 控制台创建 API 密钥并粘贴到此处。",
       loading: "正在加载提供商设置…",
       refresh: "刷新",
+      accountsTitle: "账户",
       defaultAccount: "默认账户",
       account: "账户",
       configured: "已配置",
@@ -187,6 +204,21 @@ window.__ModuleLoader__.load({
       invalidNumber: "请输入正整数。",
       invalidMap: "每行使用一个 模型=值 对。",
       usageNote: "额度与 Token Pass 数据通过各账户密钥从 Vercel /v1/credits 读取。",
+      accountOne: "个账户",
+      accountMany: "个账户",
+      inDisplayRange: "个在显示范围内",
+      featuredOnlySummary: "Token Pass 精选模型",
+      allModelsSummary: "全部模型",
+      customized: "项已自定义",
+      pricesTitle: "实时目录价格（美元 / 百万 token）",
+      pricesLoading: "正在加载模型价格…",
+      pricesUnavailable: "暂时无法获取模型价格。",
+      pricesNote: "来自 Vercel /v1/models。网关目录价格可能因提供商、区域、快速档位或上下文窗口而异；实际 Token Pass 与额度扣费可能不同。",
+      priceInput: "输入",
+      priceOutput: "输出",
+      priceCacheRead: "缓存读取",
+      priceVaries: "因提供商而异",
+      priceTiered: "阶梯计价",
     };
 
     const CSS = `
@@ -230,6 +262,27 @@ window.__ModuleLoader__.load({
 .vp-textarea:focus-visible{border-color:var(--dsw-alias-state-business-primary);outline:none}
 .vp-textarea:disabled{opacity:.5}
 .vp-sectionHead{display:flex;align-items:center;justify-content:space-between;gap:8px}
+.vp-groups{display:flex;flex-direction:column}
+.vp-group{display:flex;flex-direction:column;gap:8px;border-top:.5px solid var(--dsw-alias-border-l2);padding-top:14px}
+.vp-group:first-child{border-top:0;padding-top:0}
+.vp-groupHead{display:flex;align-items:center;gap:8px;min-height:28px}
+.vp-groupHeading{flex:1;min-width:0;margin:0;font:inherit;display:flex}
+.vp-disclosure{box-sizing:border-box;flex:1;align-items:center;gap:8px;min-width:0;min-height:28px;padding:0;border:0;border-radius:8px;background:0 0;color:inherit;font:inherit;text-align:left;cursor:pointer;display:flex}
+.vp-disclosure:focus-visible{outline:2px solid var(--dsw-alias-state-business-primary);outline-offset:2px}
+.vp-groupTitle{flex:none;color:var(--dsw-alias-label-primary);font-size:14px;font-weight:500;line-height:22px;white-space:nowrap}
+.vp-groupSummary{min-width:0;overflow:hidden;text-overflow:ellipsis;color:var(--dsw-alias-label-tertiary);font-size:12px;font-weight:400;line-height:18px;font-variant-numeric:tabular-nums;white-space:nowrap}
+.vp-foldChevron{flex:none;color:var(--dsw-alias-label-tertiary);transition:transform .16s ease,color .15s ease}
+.vp-foldChevronClosed{transform:rotate(-90deg)}
+.vp-disclosure:hover .vp-foldChevron{color:var(--dsw-alias-label-primary)}
+.vp-groupBody{display:flex;flex-direction:column;gap:10px;padding-left:22px}
+.vp-groupBody[hidden]{display:none}
+.vp-priceBlock{display:flex;flex-direction:column;gap:6px;margin-top:4px;padding-top:8px;border-top:.5px solid var(--dsw-alias-border-l2)}
+.vp-priceTitle{color:var(--dsw-alias-label-primary);font-size:12px;font-weight:600}
+.vp-priceRows{display:flex;flex-direction:column;gap:4px}
+.vp-priceRow{display:grid;grid-template-columns:minmax(140px,1fr) minmax(120px,1.2fr);gap:2px 12px;align-items:center}
+.vp-priceName{color:var(--dsw-alias-label-primary);font-size:12px;font-weight:500}
+.vp-priceId{color:var(--dsw-alias-label-tertiary);font-size:11px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.vp-priceValue{grid-column:1/-1;color:var(--dsw-alias-label-secondary);font-size:11px;font-variant-numeric:tabular-nums}
 `;
 
     function errorText(error) {
@@ -248,6 +301,7 @@ window.__ModuleLoader__.load({
     const USAGE_SERVICE = "vercelUsage";
     const USAGE_NAMESPACE = "vercel";
     const CREDITS_ENDPOINT = "vercel/credits";
+    const PRICES_ENDPOINT = "vercel/prices";
 
     function requireObject(value, field) {
       if (typeof value !== "object" || value === null || Array.isArray(value)) {
@@ -322,6 +376,49 @@ window.__ModuleLoader__.load({
       if (error !== undefined) report.error = error;
       return report;
     }
+    function parsePriceTier(value, field) {
+      const source = requireObject(value, field);
+      const tier = { cost: requireString(source, "cost", `${field}.cost`) };
+      for (const key of ["min", "max"]) {
+        if (source[key] === undefined) continue;
+        if (typeof source[key] !== "number" || !Number.isFinite(source[key])) {
+          throw new TypeError(`vercel/prices result: invalid ${field}.${key}`);
+        }
+        tier[key] = source[key];
+      }
+      return tier;
+    }
+    function parsePriceTiers(source, key, field) {
+      if (source[key] === undefined) return undefined;
+      if (!Array.isArray(source[key])) throw new TypeError(`vercel/prices result: invalid ${field}`);
+      return source[key].map((entry, index) => parsePriceTier(entry, `${field}[${index}]`));
+    }
+    function parsePriceResult(value) {
+      const result = requireObject(requireObject(value, "result").result, "result");
+      if (!Array.isArray(result.models)) throw new TypeError("vercel/prices result: invalid models");
+      const models = result.models.map((entry, index) => {
+        const source = requireObject(entry, `models[${index}]`);
+        const row = {
+          id: requireString(source, "id", `models[${index}].id`),
+          name: requireString(source, "name", `models[${index}].name`),
+          featured: requireBoolean(source, "featured", `models[${index}].featured`),
+        };
+        for (const key of ["input", "output", "inputCacheRead", "inputCacheWrite", "fastInput", "fastOutput"]) {
+          const optional = optionalString(source, key, `models[${index}].${key}`);
+          if (optional !== undefined) row[key] = optional;
+        }
+        const inputTiers = parsePriceTiers(source, "inputTiers", `models[${index}].inputTiers`);
+        const outputTiers = parsePriceTiers(source, "outputTiers", `models[${index}].outputTiers`);
+        if (inputTiers !== undefined) row.inputTiers = inputTiers;
+        if (outputTiers !== undefined) row.outputTiers = outputTiers;
+        if (source.variesByProvider !== undefined) row.variesByProvider = requireBoolean(source, "variesByProvider", `models[${index}].variesByProvider`);
+        return row;
+      });
+      if (typeof result.fetchedAt !== "number" || !Number.isFinite(result.fetchedAt)) {
+        throw new TypeError("vercel/prices result: invalid fetchedAt");
+      }
+      return { models, fetchedAt: result.fetchedAt };
+    }
     function makeStrictCodec(typeSymbol, schema) {
       return { mode: "strict", typeSymbol, create: () => schema };
     }
@@ -340,6 +437,7 @@ window.__ModuleLoader__.load({
       package: USAGE_PACKAGE,
       descriptors: [
         makeRemoteDescriptor(CREDITS_ENDPOINT, "credits", `${USAGE_PACKAGE}#VercelCreditsReport`, { parse: parseCreditsResult }),
+        makeRemoteDescriptor(PRICES_ENDPOINT, "prices", `${USAGE_PACKAGE}#VercelPriceReport`, { parse: parsePriceResult }),
       ],
     };
 
@@ -353,6 +451,16 @@ window.__ModuleLoader__.load({
       const date = new Date(value);
       if (Number.isNaN(date.getTime())) return value;
       return date.toLocaleString(undefined, { month: "short", day: "numeric", hour: "2-digit", minute: "2-digit" });
+    }
+    function formatPerMillion(value) {
+      if (value === null || value === undefined || value === "") return "—";
+      const amount = Number(value);
+      if (!Number.isFinite(amount)) return String(value);
+      const perMillion = amount * 1_000_000;
+      if (perMillion === 0) return "$0";
+      if (perMillion < 0.01) return `$${perMillion.toFixed(4)}`;
+      if (perMillion < 1) return `$${perMillion.toFixed(3)}`;
+      return `$${perMillion.toFixed(2)}`;
     }
     function serializeList(value) {
       return Array.isArray(value) ? value.join("\n") : "";
@@ -395,6 +503,33 @@ window.__ModuleLoader__.load({
       if (clean === "true") return true;
       if (clean === "false") return false;
       throw new Error(errorMessage);
+    }
+    const FOLD_STATE_KEY = "dsh-vercel-token-pass/settings-fold";
+    const DEFAULT_FOLD_STATE = { accounts: true, models: false, context: false, advanced: false };
+    function readFoldState() {
+      try {
+        if (typeof window === "undefined" || !window.localStorage) return { ...DEFAULT_FOLD_STATE };
+        const raw = window.localStorage.getItem(FOLD_STATE_KEY);
+        if (!raw) return { ...DEFAULT_FOLD_STATE };
+        const parsed = JSON.parse(raw);
+        if (typeof parsed !== "object" || parsed === null || Array.isArray(parsed)) return { ...DEFAULT_FOLD_STATE };
+        const next = { ...DEFAULT_FOLD_STATE };
+        for (const key of Object.keys(next)) {
+          if (typeof parsed[key] === "boolean") next[key] = parsed[key];
+        }
+        return next;
+      } catch {
+        return { ...DEFAULT_FOLD_STATE };
+      }
+    }
+    function writeFoldState(state) {
+      try {
+        if (typeof window !== "undefined" && window.localStorage) {
+          window.localStorage.setItem(FOLD_STATE_KEY, JSON.stringify(state));
+        }
+      } catch {
+        // A browser with blocked storage still gets in-memory folding.
+      }
     }
     function rawAccounts(value) {
       const raw = record(value).accounts;
@@ -625,6 +760,27 @@ window.__ModuleLoader__.load({
           return { ok: false, error: { message: errorText(error) } };
         }
       }
+      async function fetchPrices() {
+        const namespace = getUsageNamespace();
+        if (!namespace || typeof namespace.prices !== "function") {
+          return {
+            ok: false,
+            error: { message: getUsageMountError() || "The Vercel usage remote is not connected." },
+          };
+        }
+        try {
+          const response = await namespace.prices();
+          if (!response?.ok) {
+            return {
+              ok: false,
+              error: { message: response?.error?.message || "The Vercel model price request failed." },
+            };
+          }
+          return response;
+        } catch (error) {
+          return { ok: false, error: { message: errorText(error) } };
+        }
+      }
       async function saveFields(patch) {
         const data = await load();
         if (!data.writable) throw new Error("The settings document is read-only in this profile.");
@@ -635,7 +791,7 @@ window.__ModuleLoader__.load({
         }
         await mutate(ops, data.revision);
       }
-      return { load, saveKey, clearKey, addAccount, renameAccount, removeAccount, setActiveAccount, fetchCredits, saveFields };
+      return { load, saveKey, clearKey, addAccount, renameAccount, removeAccount, setActiveAccount, fetchCredits, fetchPrices, saveFields };
     }
 
     function VercelNavGlyph({ size = 16 }) {
@@ -656,7 +812,9 @@ window.__ModuleLoader__.load({
       const [addLabel, setAddLabel] = useState("");
       const [addKey, setAddKey] = useState("");
       const [credits, setCredits] = useState({ status: "idle" });
+      const [prices, setPrices] = useState({ status: "idle" });
       const [fieldDrafts, setFieldDrafts] = useState({});
+      const [foldState, setFoldState] = useState(readFoldState);
       const alive = useRef(true);
       const refresh = useCallback(async () => {
         try {
@@ -665,13 +823,24 @@ window.__ModuleLoader__.load({
           setState(next);
           setError("");
           setCredits((current) => ({ ...current, status: "loading" }));
+          setPrices((current) => ({ ...current, status: "loading" }));
           try {
-            const usage = await api.fetchCredits();
+            const [usage, priceResult] = await Promise.all([
+              api.fetchCredits(),
+              typeof api.fetchPrices === "function"
+                ? api.fetchPrices()
+                : Promise.resolve({ ok: false, error: { message: t("pricesUnavailable") } }),
+            ]);
             if (!alive.current) return;
             if (usage?.ok) setCredits({ status: "ready", report: usage.value });
             else setCredits({ status: "error", error: usage?.error?.message || t("usageUnavailable") });
+            if (priceResult?.ok) setPrices({ status: "ready", report: priceResult.value });
+            else setPrices({ status: "error", error: priceResult?.error?.message || t("pricesUnavailable") });
           } catch (caught) {
-            if (alive.current) setCredits({ status: "error", error: errorText(caught) });
+            if (alive.current) {
+              setCredits({ status: "error", error: errorText(caught) });
+              setPrices({ status: "error", error: errorText(caught) });
+            }
           }
         } catch (caught) {
           if (!alive.current) return;
@@ -827,6 +996,68 @@ window.__ModuleLoader__.load({
           onChange: (event) => setField(key, event.target.checked),
         }),
         h("span", null, t(labelKey)));
+      const toggleFold = (group) => setFoldState((current) => {
+        const next = { ...current, [group]: !current[group] };
+        writeFoldState(next);
+        return next;
+      });
+      const userConfig = state?.user ?? {};
+      const accountSummary = `${state?.accounts?.length ?? 0} ${(state?.accounts?.length ?? 0) === 1 ? t("accountOne") : t("accountMany")}`;
+      const modelSummary = (() => {
+        const visible = effective.visibleModels;
+        if (Array.isArray(visible) && visible.length > 0) return `${visible.length} ${t("inDisplayRange")}`;
+        return effective.featuredModelsOnly === false ? t("allModelsSummary") : t("featuredOnlySummary");
+      })();
+      const contextCustomized = ["contextWindow", "maxOutputTokens", "contextWindowOverrides"]
+        .filter((key) => userConfig[key] !== undefined).length;
+      const advancedCustomized = (() => {
+        const keys = [
+          "apiBase", "providerOrder", "providerOnly", "providerSort", "sessionAffinity",
+          "caching", "reportingUser", "reportingTags", "zdr", "disallowPromptTraining", "zdrOverrides",
+          "requestTimeoutMs", "streamIdleTimeoutMs", "modelsCachePath",
+        ];
+        let count = 0;
+        for (const key of keys) {
+          const value = userConfig[key];
+          if (value === undefined) continue;
+          if (key === "zdrOverrides" && typeof value === "object" && value !== null && !Array.isArray(value)) {
+            count += Object.keys(value).length;
+          } else {
+            count += 1;
+          }
+        }
+        return count;
+      })();
+      const contextSummary = contextCustomized > 0 ? `${contextCustomized} ${t("customized")}` : undefined;
+      const advancedSummary = advancedCustomized > 0 ? `${advancedCustomized} ${t("customized")}` : undefined;
+      const priceSection = (() => {
+        if (prices.status === "loading" && !prices.report) return h("p", { className: "vp-hint" }, t("pricesLoading"));
+        if (prices.status === "error" && !prices.report) {
+          return h("p", { className: "vp-hint" }, `${t("pricesUnavailable")}${prices.error ? ` ${prices.error}` : ""}`);
+        }
+        const report = prices.report;
+        if (!report || !Array.isArray(report.models) || report.models.length === 0) {
+          return h("p", { className: "vp-hint" }, t("pricesUnavailable"));
+        }
+        const visible = Array.isArray(effective.visibleModels) && effective.visibleModels.length > 0
+          ? new Set(effective.visibleModels)
+          : null;
+        const rows = report.models
+          .filter((row) => visible ? visible.has(row.id) : row.featured)
+          .slice(0, 12);
+        if (rows.length === 0) return null;
+        return h("div", { className: "vp-priceBlock" },
+          h("div", { className: "vp-priceTitle" }, t("pricesTitle")),
+          h("div", { className: "vp-priceRows" }, rows.map((row) => h("div", { className: "vp-priceRow", key: row.id },
+            h("span", { className: "vp-priceName" }, row.name),
+            h("span", { className: "vp-priceId" }, row.id),
+            h("span", { className: "vp-priceValue" },
+              `${t("priceInput")} ${formatPerMillion(row.input)} · ${t("priceOutput")} ${formatPerMillion(row.output)}`,
+              row.inputCacheRead !== undefined ? ` · ${t("priceCacheRead")} ${formatPerMillion(row.inputCacheRead)}` : "",
+              row.variesByProvider ? ` · ${t("priceVaries")}` : "",
+              row.inputTiers || row.outputTiers ? ` · ${t("priceTiered")}` : "")))),
+          h("p", { className: "vp-hint" }, t("pricesNote")));
+      })();
       const renderAccount = (account) => {
         const keyDraft = keyDrafts[account.key] ?? "";
         return h("div", { className: "vp-card", key: account.key },
@@ -893,151 +1124,177 @@ window.__ModuleLoader__.load({
                 }, t("remove")))
             : null);
       };
+      const foldGroup = (id, title, summary, action, body) => {
+        const titleId = `vp-group-${id}-title`;
+        const bodyId = `vp-group-${id}-body`;
+        const expanded = foldState[id] === true;
+        return h("section", { className: "vp-group", key: id, "aria-labelledby": titleId },
+          h("div", { className: "vp-groupHead" },
+            h("h3", { className: "vp-groupHeading" },
+              h("button", {
+                type: "button", className: "vp-disclosure", "aria-expanded": expanded, "aria-controls": bodyId,
+                onClick: () => toggleFold(id),
+              },
+                h("svg", {
+                  className: expanded ? "vp-foldChevron" : "vp-foldChevron vp-foldChevronClosed",
+                  width: 14, height: 14, viewBox: "0 0 16 16", fill: "none", "aria-hidden": "true",
+                }, h("path", { d: "M4 6l4 4 4-4", stroke: "currentColor", strokeWidth: 1.4, strokeLinecap: "round", strokeLinejoin: "round" })),
+                h("span", { id: titleId, className: "vp-groupTitle" }, title),
+                summary ? h("span", { className: "vp-groupSummary" }, summary) : null)),
+            action ?? null),
+          h("div", { id: bodyId, className: "vp-groupBody", hidden: !expanded }, body));
+      };
       return h("section", { className: "vp-settings", "aria-label": t("title") },
         h("style", null, CSS),
         h("div", { className: "vp-header" },
           h("div", null,
             h("h2", { className: "vp-title" }, t("title")),
             h("p", { className: "vp-intro" }, t("intro")),
-            h("p", { className: "vp-hint" }, t("noSignIn"))),
-          h("button", { type: "button", className: "vp-btn", disabled: busy, onClick: () => { void run(async () => undefined, ""); } }, t("refresh"))),
+            h("p", { className: "vp-hint" }, t("noSignIn")))),
         error !== "" ? h("p", { className: "vp-message vp-error", role: "alert" }, error) : null,
         notice !== "" ? h("p", { className: "vp-message vp-notice", role: "status" }, notice) : null,
         state && !state.writable ? h("p", { className: "vp-message vp-error" }, t("readonly")) : null,
         showAccountSecretNote ? h("p", { className: "vp-note" }, t("accountSecretNote")) : null,
-        state !== null ? h("div", { className: "vp-group" },
-          h("div", { className: "vp-card" },
-            h("div", { className: "vp-cardHead" }, h("span", { className: "vp-accountLabel" }, t("activeTitle"))),
-            h("select", {
-              className: "vp-select", value: activeValue, disabled, "aria-label": t("activeTitle"),
-              onChange: (event) => { void run(() => api.setActiveAccount(event.target.value), t("activeSaved")); },
-            },
-              h("option", { value: "" }, t("automatic")),
-              state.accounts.map((account) => h("option", { key: account.id, value: account.id }, account.index < 0 ? t("defaultAccount") : account.label))),
-            h("p", { className: "vp-hint" }, t("activeHint"))),
-          state.accounts.map(renderAccount),
-          state.accounts.length <= 1 ? h("p", { className: "vp-hint" }, t("noAccounts")) : null,
-          h("p", { className: "vp-hint" }, t("usageNote")),
-          h("div", { className: "vp-card", key: "model-display" },
-            h("div", { className: "vp-sectionHead" }, h("span", { className: "vp-accountLabel" }, t("modelDisplay"))),
-            h("div", { className: "vp-formGrid" },
-              checkField("featuredModelsOnly", "featuredOnly", true),
-              textareaField("visibleModels", "visibleModels", "visibleModelsPlaceholder", currentListField),
-              textareaField("modelNames", "modelNames", "modelNamesPlaceholder", (key) => currentPairField(key, "="))),
-            h("div", { className: "vp-row" },
-              h("button", {
-                type: "button", className: "vp-btn vp-btnPrimary", disabled,
-                onClick: () => {
-                  const keys = ["featuredModelsOnly", "visibleModels", "modelNames"];
-                  saveSection(keys, "modelSaved", () => ({
-                    featuredModelsOnly: currentBoolField("featuredModelsOnly", true),
-                    visibleModels: parseListText(currentListField("visibleModels")),
-                    modelNames: parsePairLines(currentPairField("modelNames", "="), "=", (value) => value, t("invalidMap")),
-                  }));
+        state !== null ? h("div", { className: "vp-groups" },
+          foldGroup("accounts", t("accountsTitle"), accountSummary,
+            h("button", { type: "button", className: "vp-btn", disabled: busy, onClick: () => { void run(async () => undefined, ""); } }, t("refresh")),
+            [
+              h("div", { className: "vp-card", key: "active-account" },
+                h("div", { className: "vp-cardHead" }, h("span", { className: "vp-accountLabel" }, t("activeTitle"))),
+                h("select", {
+                  className: "vp-select", value: activeValue, disabled, "aria-label": t("activeTitle"),
+                  onChange: (event) => { void run(() => api.setActiveAccount(event.target.value), t("activeSaved")); },
                 },
-              }, t("saveSection")))),
-          h("div", { className: "vp-card", key: "context-settings" },
-            h("div", { className: "vp-sectionHead" }, h("span", { className: "vp-accountLabel" }, t("contextTitle"))),
-            h("div", { className: "vp-formGrid" },
-              numberField("contextWindow", "contextWindow"),
-              numberField("maxOutputTokens", "maxOutputTokens"),
-              textareaField("contextWindowOverrides", "contextWindowOverrides", "contextWindowOverrides", (key) => currentPairField(key, "="))),
-            h("div", { className: "vp-row" },
-              h("button", {
-                type: "button", className: "vp-btn vp-btnPrimary", disabled,
-                onClick: () => {
-                  const keys = ["contextWindow", "maxOutputTokens", "contextWindowOverrides"];
-                  saveSection(keys, "contextSaved", () => ({
-                    contextWindow: parseOptionalInt(currentTextField("contextWindow")),
-                    maxOutputTokens: parseOptionalInt(currentTextField("maxOutputTokens")),
-                    contextWindowOverrides: parsePairLines(
-                      currentPairField("contextWindowOverrides", "="),
-                      "=",
-                      (value) => parsePositiveInt(value, t("invalidNumber")),
-                      t("invalidMap"),
-                    ),
-                  }));
-                },
-              }, t("saveSection")))),
-          h("div", { className: "vp-card", key: "advanced-settings" },
-            h("div", { className: "vp-sectionHead" }, h("span", { className: "vp-accountLabel" }, t("advancedTitle"))),
-            h("div", { className: "vp-formGrid" },
-              textField("apiBase", "apiBase", "https://ai-gateway.vercel.sh/v1"),
-              listField("providerOrder", "providerOrder", t("providerPlaceholder")),
-              listField("providerOnly", "providerOnly", t("providerPlaceholder")),
-              selectField("providerSort", "providerSort", [
-                ["", "providerSortDefault"],
-                ["cost", "sortCost"],
-                ["ttft", "sortTtft"],
-                ["tps", "sortTps"],
-              ]),
-              checkField("sessionAffinity", "sessionAffinity", true),
-              selectField("caching", "caching", [
-                ["", "cachingDefault"],
-                ["auto", "cachingAuto"],
-              ]),
-              checkField("zdr", "zdr", false),
-              checkField("disallowPromptTraining", "disallowPromptTraining", false),
-              textField("reportingUser", "reportingUser"),
-              listField("reportingTags", "reportingTags", "tag1, tag2"),
-              textareaField("zdrOverrides", "zdrOverrides", "zdrOverrides", (key) => currentPairField(key, "=")),
-              numberField("requestTimeoutMs", "requestTimeoutMs"),
-              numberField("streamIdleTimeoutMs", "streamIdleTimeoutMs"),
-              textField("modelsCachePath", "modelsCachePath")),
-            h("div", { className: "vp-row" },
-              h("button", {
-                type: "button", className: "vp-btn vp-btnPrimary", disabled,
-                onClick: () => {
-                  const keys = [
-                    "apiBase", "providerOrder", "providerOnly", "providerSort", "sessionAffinity",
-                    "caching", "reportingUser", "reportingTags", "zdr", "disallowPromptTraining", "zdrOverrides",
-                    "requestTimeoutMs", "streamIdleTimeoutMs", "modelsCachePath",
-                  ];
-                  saveSection(keys, "advancedSaved", () => ({
-                    apiBase: currentTextField("apiBase").trim() || undefined,
-                    providerOrder: parseListText(currentListField("providerOrder")),
-                    providerOnly: parseListText(currentListField("providerOnly")),
-                    providerSort: currentTextField("providerSort") || undefined,
-                    sessionAffinity: currentBoolField("sessionAffinity", true),
-                    caching: currentTextField("caching") || undefined,
-                    reportingUser: currentTextField("reportingUser").trim() || undefined,
-                    reportingTags: parseListText(currentListField("reportingTags")),
-                    zdr: currentBoolField("zdr", false),
-                    disallowPromptTraining: currentBoolField("disallowPromptTraining", false),
-                    zdrOverrides: parsePairLines(
-                      currentPairField("zdrOverrides", "="),
-                      "=",
-                      (value) => parseBooleanText(value, t("invalidMap")),
-                      t("invalidMap"),
-                    ),
-                    requestTimeoutMs: parseOptionalInt(currentTextField("requestTimeoutMs")),
-                    streamIdleTimeoutMs: parseOptionalInt(currentTextField("streamIdleTimeoutMs")),
-                    modelsCachePath: currentTextField("modelsCachePath").trim() || undefined,
-                  }));
-                },
-              }, t("saveSection")))),
-          h("div", { className: "vp-card" },
-            h("div", { className: "vp-cardHead" }, h("span", { className: "vp-accountLabel" }, t("addTitle"))),
-            h("p", { className: "vp-hint" }, t("addHint")),
-            h("div", { className: "vp-add" },
-              h("div", { className: "vp-field" },
-                h("span", { className: "vp-fieldLabel" }, t("label")),
-                h("input", {
-                  className: "vp-input", type: "text", value: addLabel, placeholder: t("labelPlaceholder"), "aria-label": t("label"), disabled,
-                  onChange: (event) => { setAddLabel(event.target.value); },
-                })),
-              h("div", { className: "vp-field" },
-                h("span", { className: "vp-fieldLabel" }, t("keyLabel")),
-                h("input", {
-                  className: "vp-input", type: "password", autoComplete: "off", value: addKey, placeholder: t("keyPlaceholder"), "aria-label": t("keyLabel"), disabled,
-                  onChange: (event) => { setAddKey(event.target.value); },
-                })),
+                  h("option", { value: "" }, t("automatic")),
+                  state.accounts.map((account) => h("option", { key: account.id, value: account.id }, account.index < 0 ? t("defaultAccount") : account.label))),
+                h("p", { className: "vp-hint" }, t("activeHint"))),
+              state.accounts.map(renderAccount),
+              state.accounts.length <= 1 ? h("p", { className: "vp-hint" }, t("noAccounts")) : null,
+              h("p", { className: "vp-hint" }, t("usageNote")),
+              h("div", { className: "vp-card", key: "add-account" },
+                h("div", { className: "vp-cardHead" }, h("span", { className: "vp-accountLabel" }, t("addTitle"))),
+                h("p", { className: "vp-hint" }, t("addHint")),
+                h("div", { className: "vp-add" },
+                  h("div", { className: "vp-field" },
+                    h("span", { className: "vp-fieldLabel" }, t("label")),
+                    h("input", {
+                      className: "vp-input", type: "text", value: addLabel, placeholder: t("labelPlaceholder"), "aria-label": t("label"), disabled,
+                      onChange: (event) => { setAddLabel(event.target.value); },
+                    })),
+                  h("div", { className: "vp-field" },
+                    h("span", { className: "vp-fieldLabel" }, t("keyLabel")),
+                    h("input", {
+                      className: "vp-input", type: "password", autoComplete: "off", value: addKey, placeholder: t("keyPlaceholder"), "aria-label": t("keyLabel"), disabled,
+                      onChange: (event) => { setAddKey(event.target.value); },
+                    })),
+                  h("div", { className: "vp-row" },
+                    h("button", {
+                      type: "button", className: "vp-btn vp-btnPrimary", disabled: disabled || addKey.trim() === "",
+                      onClick: () => { void run(async () => { await api.addAccount(addLabel, addKey); setAddLabel(""); setAddKey(""); }, t("accountAdded")); },
+                    }, t("add"))))),
+              h("p", { className: "vp-footerNote" }, t("noSignIn")),
+            ]),
+          foldGroup("models", t("modelDisplay"), modelSummary, null, [
+            h("div", { className: "vp-card", key: "model-display" },
+              h("div", { className: "vp-formGrid" },
+                checkField("featuredModelsOnly", "featuredOnly", true),
+                textareaField("visibleModels", "visibleModels", "visibleModelsPlaceholder", currentListField),
+                textareaField("modelNames", "modelNames", "modelNamesPlaceholder", (key) => currentPairField(key, "="))),
               h("div", { className: "vp-row" },
                 h("button", {
-                  type: "button", className: "vp-btn vp-btnPrimary", disabled: disabled || addKey.trim() === "",
-                  onClick: () => { void run(async () => { await api.addAccount(addLabel, addKey); setAddLabel(""); setAddKey(""); }, t("accountAdded")); },
-                }, t("add"))))),
-          h("p", { className: "vp-footerNote" }, t("noSignIn"))) : null);
+                  type: "button", className: "vp-btn vp-btnPrimary", disabled,
+                  onClick: () => {
+                    const keys = ["featuredModelsOnly", "visibleModels", "modelNames"];
+                    saveSection(keys, "modelSaved", () => ({
+                      featuredModelsOnly: currentBoolField("featuredModelsOnly", true),
+                      visibleModels: parseListText(currentListField("visibleModels")),
+                      modelNames: parsePairLines(currentPairField("modelNames", "="), "=", (value) => value, t("invalidMap")),
+                    }));
+                  },
+                }, t("saveSection")))),
+            priceSection,
+          ]),
+          foldGroup("context", t("contextTitle"), contextSummary, null,
+            h("div", { className: "vp-card", key: "context-settings" },
+              h("div", { className: "vp-formGrid" },
+                numberField("contextWindow", "contextWindow"),
+                numberField("maxOutputTokens", "maxOutputTokens"),
+                textareaField("contextWindowOverrides", "contextWindowOverrides", "contextWindowOverrides", (key) => currentPairField(key, "="))),
+              h("div", { className: "vp-row" },
+                h("button", {
+                  type: "button", className: "vp-btn vp-btnPrimary", disabled,
+                  onClick: () => {
+                    const keys = ["contextWindow", "maxOutputTokens", "contextWindowOverrides"];
+                    saveSection(keys, "contextSaved", () => ({
+                      contextWindow: parseOptionalInt(currentTextField("contextWindow")),
+                      maxOutputTokens: parseOptionalInt(currentTextField("maxOutputTokens")),
+                      contextWindowOverrides: parsePairLines(
+                        currentPairField("contextWindowOverrides", "="),
+                        "=",
+                        (value) => parsePositiveInt(value, t("invalidNumber")),
+                        t("invalidMap"),
+                      ),
+                    }));
+                  },
+                }, t("saveSection"))))),
+          foldGroup("advanced", t("advancedTitle"), advancedSummary, null,
+            h("div", { className: "vp-card", key: "advanced-settings" },
+              h("div", { className: "vp-formGrid" },
+                textField("apiBase", "apiBase", "https://ai-gateway.vercel.sh/v1"),
+                listField("providerOrder", "providerOrder", t("providerPlaceholder")),
+                listField("providerOnly", "providerOnly", t("providerPlaceholder")),
+                selectField("providerSort", "providerSort", [
+                  ["", "providerSortDefault"],
+                  ["cost", "sortCost"],
+                  ["ttft", "sortTtft"],
+                  ["tps", "sortTps"],
+                ]),
+                checkField("sessionAffinity", "sessionAffinity", true),
+                selectField("caching", "caching", [
+                  ["", "cachingDefault"],
+                  ["auto", "cachingAuto"],
+                ]),
+                checkField("zdr", "zdr", false),
+                checkField("disallowPromptTraining", "disallowPromptTraining", false),
+                textField("reportingUser", "reportingUser"),
+                listField("reportingTags", "reportingTags", "tag1, tag2"),
+                textareaField("zdrOverrides", "zdrOverrides", "zdrOverrides", (key) => currentPairField(key, "=")),
+                numberField("requestTimeoutMs", "requestTimeoutMs"),
+                numberField("streamIdleTimeoutMs", "streamIdleTimeoutMs"),
+                textField("modelsCachePath", "modelsCachePath")),
+              h("div", { className: "vp-row" },
+                h("button", {
+                  type: "button", className: "vp-btn vp-btnPrimary", disabled,
+                  onClick: () => {
+                    const keys = [
+                      "apiBase", "providerOrder", "providerOnly", "providerSort", "sessionAffinity",
+                      "caching", "reportingUser", "reportingTags", "zdr", "disallowPromptTraining", "zdrOverrides",
+                      "requestTimeoutMs", "streamIdleTimeoutMs", "modelsCachePath",
+                    ];
+                    saveSection(keys, "advancedSaved", () => ({
+                      apiBase: currentTextField("apiBase").trim() || undefined,
+                      providerOrder: parseListText(currentListField("providerOrder")),
+                      providerOnly: parseListText(currentListField("providerOnly")),
+                      providerSort: currentTextField("providerSort") || undefined,
+                      sessionAffinity: currentBoolField("sessionAffinity", true),
+                      caching: currentTextField("caching") || undefined,
+                      reportingUser: currentTextField("reportingUser").trim() || undefined,
+                      reportingTags: parseListText(currentListField("reportingTags")),
+                      zdr: currentBoolField("zdr", false),
+                      disallowPromptTraining: currentBoolField("disallowPromptTraining", false),
+                      zdrOverrides: parsePairLines(
+                        currentPairField("zdrOverrides", "="),
+                        "=",
+                        (value) => parseBooleanText(value, t("invalidMap")),
+                        t("invalidMap"),
+                      ),
+                      requestTimeoutMs: parseOptionalInt(currentTextField("requestTimeoutMs")),
+                      streamIdleTimeoutMs: parseOptionalInt(currentTextField("streamIdleTimeoutMs")),
+                      modelsCachePath: currentTextField("modelsCachePath").trim() || undefined,
+                    }));
+                  },
+                }, t("saveSection"))))))
+        : null);
     }
 
     function apply(ctx) {

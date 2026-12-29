@@ -136,11 +136,34 @@ interface VercelCatalogModel {
   reasoningEfforts: readonly string[];
   featured: boolean;
   temperature: boolean;
+  pricing?: VercelModelPricing;
+}
+interface VercelPriceTier {
+  cost: string;
+  min?: number;
+  max?: number;
+}
+interface VercelPriceRate {
+  input?: string;
+  output?: string;
+  inputCacheRead?: string;
+  inputCacheWrite?: string;
+  inputTiers?: VercelPriceTier[];
+  outputTiers?: VercelPriceTier[];
+  inputCacheReadTiers?: VercelPriceTier[];
+  inputCacheWriteTiers?: VercelPriceTier[];
+}
+interface VercelModelPricing extends VercelPriceRate {
+  variesByProvider?: boolean;
+  fast?: VercelPriceRate;
+  regional?: Record<string, VercelPriceRate>;
 }
 /** Token Pass featured models, in the order shown by the provider. */
 declare const FEATURED_MODEL_IDS: readonly ["moonshotai/kimi-k3", "moonshotai/kimi-k3.1-pro", "zai/glm-5.3", "zai/glm-5.3-flash", "zai/glm-5.4", "deepseek/deepseek-v4.1-flash", "deepseek/deepseek-v4.1-flash-1017", "deepseek/deepseek-v4.1-flash-1214", "amazon/ergo-1.0"];
 /** Static fallback used only when the live catalog cannot be read. */
 declare const FALLBACK_FEATURED_MODELS: readonly VercelCatalogModel[];
+/** Normalize the `/v1/models` pricing block (USD per token, as decimal strings). */
+declare function parseVercelPricing(raw: unknown): VercelModelPricing | undefined;
 /** Normalize one `/v1/models` payload into provider-agnostic language models. */
 declare function parseVercelCatalog(payload: unknown): VercelCatalogModel[];
 type FetchLike = (input: string, init?: RequestInit) => Promise<Response>;
@@ -212,6 +235,8 @@ declare class VercelAdapter extends LlmAdapter {
   providerInfo(provider: string): LlmProviderInfo;
   private catalog;
   listModels(provider: string, signal?: AbortSignal): Promise<readonly LlmModelInfo[]>;
+  /** Live catalog rows, including pricing from `/v1/models`, for Host surfaces. */
+  modelCatalog(signal?: AbortSignal): Promise<readonly VercelCatalogModel[]>;
   resolveModel(provider: string, model: string, signal?: AbortSignal): Promise<LlmResolvedModelInfo>;
   stream(options: GenerateOptions): AsyncIterable<StreamChunk>;
 }
@@ -301,7 +326,22 @@ declare function buildChatRequestBody(input: BuildChatRequestInput): Promise<Cha
  * joined across multi-line events and `[DONE]` terminates the stream.
  */
 declare function streamOpenAIChunks(chunks: AsyncIterable<Uint8Array | string>): AsyncGenerator<StreamChunk>;
+interface VercelPriceRow {
+  id: string;
+  name: string;
+  featured: boolean;
+  input?: string;
+  output?: string;
+  inputCacheRead?: string;
+  inputCacheWrite?: string;
+  inputTiers?: VercelPriceTier[];
+  outputTiers?: VercelPriceTier[];
+  fastInput?: string;
+  fastOutput?: string;
+  variesByProvider?: boolean;
+}
+declare function toVercelPriceRow(model: VercelCatalogModel): VercelPriceRow;
 declare const name = "llm-vercel";
 declare const inject: string[];
 declare function apply(ctx: Context, config?: Config): void;
-export { Config, DEFAULT_API_BASE, DEFAULT_API_KEY_ENV, DISPLAY_NAME, FALLBACK_API_KEY_ENV, FALLBACK_FEATURED_MODELS, FEATURED_MODEL_IDS, PLUGIN_NAME, PROVIDER, TOKEN_PASS_DASHBOARD_URL, VercelAdapter, apply, applyCommands, buildChatRequestBody, fetchVercelCatalog, inject, listVercelModels, lookupVercelModel, messagesToOpenAI, name, normalizeApiBase, parseVercelCatalog, resolveApiKey, resolveConfig, resolveVercelModel, streamOpenAIChunks, toolsToOpenAI, zdrModeFor };
+export { Config, DEFAULT_API_BASE, DEFAULT_API_KEY_ENV, DISPLAY_NAME, FALLBACK_API_KEY_ENV, FALLBACK_FEATURED_MODELS, FEATURED_MODEL_IDS, PLUGIN_NAME, PROVIDER, TOKEN_PASS_DASHBOARD_URL, VercelAdapter, apply, applyCommands, buildChatRequestBody, fetchVercelCatalog, inject, listVercelModels, lookupVercelModel, messagesToOpenAI, name, normalizeApiBase, parseVercelCatalog, parseVercelPricing, resolveApiKey, resolveConfig, resolveVercelModel, streamOpenAIChunks, toVercelPriceRow, toolsToOpenAI, zdrModeFor };

@@ -198,6 +198,23 @@ const vercelRemote = {
   async credits() {
     return { ok: true, value: structuredClone(creditsValue) }
   },
+  async prices() {
+    return {
+      ok: true,
+      value: {
+        models: [{
+          id: 'deepseek/deepseek-v4.1-flash',
+          name: 'DeepSeek V4.1 Flash',
+          featured: true,
+          input: '0.0000003',
+          output: '0.0000012',
+          inputCacheRead: '0.000000007',
+          variesByProvider: true,
+        }],
+        fetchedAt: 1798530000000,
+      },
+    }
+  },
 }
 const slots = []
 const locales = []
@@ -265,6 +282,10 @@ assert.match(rendered, /settings\.vercel:activeTitle/)
 assert.match(rendered, /settings\.vercel:modelDisplay/)
 assert.match(rendered, /settings\.vercel:contextTitle/)
 assert.match(rendered, /settings\.vercel:advancedTitle/)
+assert.match(rendered, /settings\.vercel:accountsTitle/)
+assert.match(rendered, /settings\.vercel:featuredOnlySummary/)
+assert.match(rendered, /settings\.vercel:pricesTitle/)
+assert.match(rendered, /\$0\.30/)
 assert.match(rendered, /\$12\.34/)
 assert.match(rendered, /\$1\.25 \/ \$4\.00/)
 assert.doesNotMatch(rendered, /settings\.vercel:errorFallback/)

@@ -28,6 +28,7 @@ import {
   listVercelModels,
   lookupVercelModel,
   parseVercelCatalog,
+  parseVercelPricing,
   resolveVercelModel,
 } from './catalog.ts'
 import { applyCommands, TOKEN_PASS_DASHBOARD_URL } from './commands.ts'
@@ -35,6 +36,7 @@ import { buildChatRequestBody } from './request.ts'
 import { messagesToOpenAI, toolsToOpenAI } from './messages.ts'
 import { streamOpenAIChunks } from './stream.ts'
 import { applyUsageRemote } from './usage-remote.ts'
+import { toVercelPriceRow } from './model-prices.ts'
 
 export {
   Config,
@@ -53,6 +55,7 @@ export {
   fetchVercelCatalog,
   listVercelModels,
   lookupVercelModel,
+  parseVercelPricing,
   messagesToOpenAI,
   normalizeApiBase,
   parseVercelCatalog,
@@ -61,6 +64,7 @@ export {
   resolveVercelModel,
   zdrModeFor,
   streamOpenAIChunks,
+  toVercelPriceRow,
   toolsToOpenAI,
 }
 
@@ -86,7 +90,13 @@ export function apply(ctx: Context, config: Config = {}): void {
     },
   ])
   ctx.llm.registerAdapter([PROVIDER], adapter)
-  applyUsageRemote(ctx, { credits: () => adapter.accountCredits() })
+  applyUsageRemote(ctx, {
+    credits: () => adapter.accountCredits(),
+    prices: async () => ({
+      models: (await adapter.modelCatalog()).map(toVercelPriceRow),
+      fetchedAt: Date.now(),
+    }),
+  })
   ctx.inject(['settings'], (settingsCtx) => {
     settingsCtx.effect(() => {
       const settings = (settingsCtx as unknown as {
