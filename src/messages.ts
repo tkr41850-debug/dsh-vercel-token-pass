@@ -4,6 +4,7 @@
  */
 import { LlmError, offloadedImageText, type RequestMessage, type ToolSchema } from '@deepseek-ai/dsh-llm'
 import type { ImageAttachmentRef } from '@deepseek-ai/dsh-attachment'
+import { toolParametersSchema } from './tool-schema.ts'
 
 export interface OpenAIMessage {
   role: 'system' | 'user' | 'assistant' | 'tool'
@@ -206,7 +207,7 @@ export function toolsToOpenAI(tools: readonly ToolSchema[] | undefined): OpenAIT
     function: {
       name: tool.name,
       description: tool.description,
-      parameters: tool.parameters,
+      parameters: toolParametersSchema(tool.parameters),
     },
   }))
 }

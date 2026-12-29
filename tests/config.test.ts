@@ -1,6 +1,6 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import { normalizeApiBase, resolveApiKey, resolveConfig } from '../src/config.ts'
+import { normalizeApiBase, resolveApiKey, resolveConfig, zdrModeFor } from '../src/config.ts'
 
 const originalEnv = {
   AI_GATEWAY_API_KEY: process.env.AI_GATEWAY_API_KEY,
@@ -65,4 +65,27 @@ test('resolveApiKey resolves through the DSH credential service before the envir
     }),
   } as never
   assert.equal(await resolveApiKey(ctx, resolveConfig({})), 'stored:AI_GATEWAY_API_KEY')
+})
+
+test('resolveConfig supports ZDR, visible models, and live volatile references', () => {
+  const config = resolveConfig({
+    zdr: true,
+    zdrOverrides: { 'zai/glm-5.3': false, 'deepseek/deepseek-v4.1-flash': true, ignored: 'no' as never },
+    visibleModels: [' zai/glm-5.3 ', '', 'deepseek/deepseek-v4.1-flash'],
+  })
+  assert.equal(config.zdr, true)
+  assert.deepEqual(config.zdrOverrides, { 'zai/glm-5.3': false, 'deepseek/deepseek-v4.1-flash': true })
+  assert.deepEqual([...config.visibleModels], ['zai/glm-5.3', 'deepseek/deepseek-v4.1-flash'])
+  assert.equal(zdrModeFor(config, 'zai/glm-5.3'), 'exempt')
+  assert.equal(zdrModeFor(config, 'deepseek/deepseek-v4.1-flash'), 'on')
+  assert.equal(zdrModeFor(resolveConfig({}), 'deepseek/deepseek-v4.1-flash'), 'off')
+
+  const live = resolveConfig({
+    featuredModelsOnly: Object.freeze({ get: () => false }),
+    zdr: Object.freeze({ get: () => true }),
+    apiKey: 'literal',
+  } as never)
+  assert.equal(live.featuredModelsOnly, false)
+  assert.equal(live.zdr, true)
+  assert.equal(live.apiKey, 'literal')
 })

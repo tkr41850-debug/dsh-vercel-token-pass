@@ -124,6 +124,7 @@ test('buildChatRequestBody adds stream, tools, reasoning effort and provider rou
     temperature: 0.2,
     stop: ['END'],
     reasoningEffort: 'off' as never,
+    zeroDataRetention: true,
     config: resolveConfig({ providerOrder: ['token-pass'], providerOnly: ['token-pass'] }),
   })
   assert.equal(body.stream, true)
@@ -133,6 +134,18 @@ test('buildChatRequestBody adds stream, tools, reasoning effort and provider rou
   assert.deepEqual(body.stop, ['END'])
   assert.equal(body.reasoning_effort, 'none')
   assert.equal((body.tools as unknown[]).length, 1)
-  assert.deepEqual(body.providerOptions, { gateway: { order: ['token-pass'], only: ['token-pass'] } })
+  assert.deepEqual(body.providerOptions, { gateway: { order: ['token-pass'], only: ['token-pass'], zeroDataRetention: true } })
   assert.deepEqual(body.messages, [{ role: 'user', content: 'hello' }])
+})
+
+test('toolsToOpenAI normalizes non-object root schemas', () => {
+  const tools = toolsToOpenAI([
+    { name: 'typeless', description: 'Typeless object', parameters: { properties: { x: { type: 'string' } } } },
+    { name: 'ref', description: 'Root ref', parameters: { $ref: '#/$defs/input', $defs: { input: { type: 'object', properties: { path: { type: 'string' } } } } } },
+    { name: 'scalar', description: 'Scalar root', parameters: { type: 'string' } },
+  ])
+  assert.equal((tools[0]!.function.parameters as { type?: string }).type, 'object')
+  assert.deepEqual((tools[1]!.function.parameters as { type?: string; properties?: unknown }).properties, { path: { type: 'string' } })
+  assert.equal((tools[2]!.function.parameters as { type?: string }).type, 'object')
+  assert.equal((tools[2]!.function.parameters as { additionalProperties?: boolean }).additionalProperties, true)
 })

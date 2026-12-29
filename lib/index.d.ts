@@ -2,6 +2,7 @@ import z from "@deepseek-ai/schemastery";
 import { CredentialProvider } from "@deepseek-ai/dsh-credentials";
 import { GenerateOptions, LlmAdapter, LlmModelInfo, LlmProviderInfo, LlmResolvedModelInfo, ReasoningEffortId, RequestMessage, StreamChunk, ToolSchema } from "@deepseek-ai/dsh-llm";
 import { Context } from "@deepseek-ai/cordis";
+import "@deepseek-ai/dsh-commands";
 import { ImageAttachmentRef } from "@deepseek-ai/dsh-attachment";
 declare const PROVIDER = "vercel";
 declare const PLUGIN_NAME = "llm-vercel";
@@ -16,8 +17,10 @@ interface Config {
   apiKey?: string;
   /** Base URL for Vercel AI Gateway; defaults to https://ai-gateway.vercel.sh/v1. */
   apiBase?: string;
-  /** Show only Token Pass featured models; defaults to true. */
+  /** Show only Token Pass featured models; defaults to true unless visibleModels is set. */
   featuredModelsOnly?: boolean;
+  /** Optional explicit picker allowlist; unset means use featuredModelsOnly. */
+  visibleModels?: string[];
   /** Optional display-name overrides keyed by catalog model id. */
   modelNames?: Record<string, string>;
   /** Global context-window override for every catalog model. */
@@ -30,11 +33,15 @@ interface Config {
   providerOrder?: string[];
   /** Optional AI Gateway provider restriction (`providerOptions.gateway.only`). */
   providerOnly?: string[];
+  /** Require zero-data-retention providers for chat requests; defaults to false. */
+  zdr?: boolean;
+  /** Per-model ZDR exceptions; only `false` exempts a model while zdr is on. */
+  zdrOverrides?: Record<string, boolean>;
   /** Milliseconds to wait for response headers; defaults to 300s. */
   requestTimeoutMs?: number;
   /** Milliseconds without a stream chunk before treating the connection as dead; defaults to 300s. */
   streamIdleTimeoutMs?: number;
-  /** Optional model-catalog cache path (reserved for a future disk cache). */
+  /** Optional path for a disk cache of the public model catalog. */
   modelsCachePath?: string;
 }
 declare const Config: z<Config>;
@@ -43,19 +50,24 @@ interface ResolvedConfig {
   apiKey?: string;
   apiBase: string;
   featuredModelsOnly: boolean;
+  visibleModels: readonly string[];
   modelNames: Readonly<Record<string, string>>;
   contextWindow?: number;
   contextWindowOverrides: Readonly<Record<string, number>>;
   maxOutputTokens?: number;
   providerOrder: readonly string[];
   providerOnly: readonly string[];
+  zdr: boolean;
+  zdrOverrides: Readonly<Record<string, boolean>>;
   requestTimeoutMs: number;
   streamIdleTimeoutMs: number;
   modelsCachePath?: string;
 }
 /** Normalize an AI Gateway base URL to an absolute API root ending in /v1. */
 declare function normalizeApiBase(raw: string | undefined): string;
-declare function resolveConfig(config?: Config): ResolvedConfig;
+declare function resolveConfig(input?: Config): ResolvedConfig;
+/** Effective ZDR decision for one model: on, off, or exempted by a per-model override. */
+declare function zdrModeFor(config: ResolvedConfig, modelId: string): 'on' | 'off' | 'exempt';
 interface CredentialContext {
   get(name: 'credentials'): CredentialProvider | undefined;
 }
@@ -109,6 +121,13 @@ declare class VercelAdapter extends LlmAdapter {
   resolveModel(provider: string, model: string, signal?: AbortSignal): Promise<LlmResolvedModelInfo>;
   stream(options: GenerateOptions): AsyncIterable<StreamChunk>;
 }
+declare const TOKEN_PASS_DASHBOARD_URL = "https://vercel.com/d?to=%2F%5Bteam%5D%2F%7E%2Fai-gateway%2Ftoken-pass";
+interface VercelCommandDeps {
+  ctx: Context;
+  config: () => ResolvedConfig;
+  adapter: VercelAdapter;
+}
+declare function applyCommands(ctx: Context, deps: VercelCommandDeps): void;
 interface OpenAIMessage {
   role: 'system' | 'user' | 'assistant' | 'tool';
   content?: string | unknown[] | null;
@@ -149,6 +168,7 @@ interface BuildChatRequestInput {
   temperature?: number;
   stop?: readonly string[];
   reasoningEffort?: ReasoningEffortId;
+  zeroDataRetention?: boolean;
   readImage?: (ref: ImageAttachmentRef) => Promise<string>;
   config: ResolvedConfig;
 }
@@ -168,6 +188,7 @@ interface ChatRequestBody {
     gateway: {
       order?: string[];
       only?: string[];
+      zeroDataRetention?: boolean;
     };
   };
 }
@@ -180,4 +201,4 @@ declare function buildChatRequestBody(input: BuildChatRequestInput): Promise<Cha
 declare function streamOpenAIChunks(chunks: AsyncIterable<Uint8Array | string>): AsyncGenerator<StreamChunk>;
 declare const name = "llm-vercel";
 declare function apply(ctx: Context, config?: Config): void;
-export { Config, DEFAULT_API_BASE, DEFAULT_API_KEY_ENV, DISPLAY_NAME, FALLBACK_API_KEY_ENV, FALLBACK_FEATURED_MODELS, FEATURED_MODEL_IDS, PLUGIN_NAME, PROVIDER, VercelAdapter, apply, buildChatRequestBody, fetchVercelCatalog, listVercelModels, lookupVercelModel, messagesToOpenAI, name, normalizeApiBase, parseVercelCatalog, resolveApiKey, resolveConfig, resolveVercelModel, streamOpenAIChunks, toolsToOpenAI };
+export { Config, DEFAULT_API_BASE, DEFAULT_API_KEY_ENV, DISPLAY_NAME, FALLBACK_API_KEY_ENV, FALLBACK_FEATURED_MODELS, FEATURED_MODEL_IDS, PLUGIN_NAME, PROVIDER, TOKEN_PASS_DASHBOARD_URL, VercelAdapter, apply, applyCommands, buildChatRequestBody, fetchVercelCatalog, listVercelModels, lookupVercelModel, messagesToOpenAI, name, normalizeApiBase, parseVercelCatalog, resolveApiKey, resolveConfig, resolveVercelModel, streamOpenAIChunks, toolsToOpenAI, zdrModeFor };

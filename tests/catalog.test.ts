@@ -1,5 +1,8 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
+import { mkdtemp, readFile, rm } from 'node:fs/promises'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
 import { resolveConfig } from '../src/config.ts'
 import {
   FEATURED_MODEL_IDS,
@@ -66,6 +69,7 @@ test('parseVercelCatalog normalizes language models and featured metadata', () =
   assert.equal(ds.maxTokens, 32768)
   assert.equal(ds.featured, true)
   assert.equal(ds.temperature, true)
+  assert.equal(ds.description, 'Token Pass featured model')
   assert.deepEqual([...ds.inputModalities], ['text', 'image'])
   assert.deepEqual([...ds.reasoningEfforts], ['none', 'low', 'high', 'max'])
   const other = models.find((model) => model.id === 'acme/other-chat')
@@ -112,4 +116,45 @@ test('resolveVercelModel applies modelNames and context overrides and tolerates 
   assert.deepEqual(unknown, { provider: 'vercel', id: 'acme/unknown', name: 'acme/unknown', inputModalities: ['text'] })
   const lookup = await lookupVercelModel(resolveConfig({}), 'acme/other-chat', mockFetch(payload))
   assert.equal(lookup?.name, 'Other Chat')
+})
+
+test('listVercelModels honors visibleModels and adds Token Pass badges', async () => {
+  const config = resolveConfig({ visibleModels: ['acme/other-chat', 'zai/glm-5.3'] })
+  const models = await listVercelModels('vercel', config, mockFetch(payload))
+  assert.deepEqual(models.map((model) => model.id), ['zai/glm-5.3', 'acme/other-chat'])
+  const featured = models.find((model) => model.id === 'zai/glm-5.3')
+  assert.deepEqual(featured?.badge, { text: { en: 'Token Pass' }, tone: 'info' })
+  assert.match(featured?.description ?? '', /Token Pass featured model/)
+  const plain = await listVercelModels('vercel', resolveConfig({ featuredModelsOnly: false }), mockFetch(payload))
+  assert.ok(plain.some((model) => model.id === 'acme/other-chat'))
+  assert.ok(!plain.find((model) => model.id === 'acme/other-chat')?.badge)
+})
+
+test('listVercelModels writes and falls back to modelsCachePath when offline', async () => {
+  const dir = await mkdtemp(join(tmpdir(), 'vercel-catalog-'))
+  try {
+    const cache = join(dir, 'nested', 'models.json')
+    const config = resolveConfig({ modelsCachePath: cache, featuredModelsOnly: false })
+    await listVercelModels('vercel', config, mockFetch(payload))
+    const stored = JSON.parse(await readFile(cache, 'utf8'))
+    assert.equal(stored.version, 1)
+    assert.equal(stored.apiBase, config.apiBase)
+    const offline = await listVercelModels('vercel', config, async () => { throw new Error('offline') })
+    assert.deepEqual(offline.map((model) => model.id), ['deepseek/deepseek-v4.1-flash', 'zai/glm-5.3', 'acme/other-chat'])
+  } finally {
+    await rm(dir, { recursive: true, force: true })
+  }
+})
+
+test('listVercelModels ignores a cache for another apiBase', async () => {
+  const dir = await mkdtemp(join(tmpdir(), 'vercel-catalog-'))
+  try {
+    const cache = join(dir, 'models.json')
+    await listVercelModels('vercel', resolveConfig({ modelsCachePath: cache }), mockFetch(payload))
+    const otherBase = resolveConfig({ apiBase: 'https://other.example/v1', modelsCachePath: cache })
+    const models = await listVercelModels('vercel', otherBase, async () => { throw new Error('offline') })
+    assert.equal(models.length, FEATURED_MODEL_IDS.length)
+  } finally {
+    await rm(dir, { recursive: true, force: true })
+  }
 })

@@ -15,7 +15,7 @@ import {
   type StreamChunk,
 } from '@deepseek-ai/dsh-llm'
 import type { AttachmentStore, ImageAttachmentRef, ImageRequestTarget } from '@deepseek-ai/dsh-attachment'
-import { resolveApiKey, type ResolvedConfig } from './config.ts'
+import { resolveApiKey, zdrModeFor, type ResolvedConfig } from './config.ts'
 import { loadVercelCatalog, lookupVercelModel, listVercelModels, resolveVercelModel, type FetchLike, type VercelCatalogModel } from './catalog.ts'
 import { buildChatRequestBody } from './request.ts'
 import { streamOpenAIChunks } from './stream.ts'
@@ -82,6 +82,23 @@ function errorDetail(body: string): string {
 function httpError(status: number, body: string, headers: Headers): LlmError {
   const detail = errorDetail(body)
   const text = `${status} ${detail}`.toLowerCase()
+  if (/no[_-]?zdr[_-]?providers[_-]?available|no zdr.*providers.*available|zero data retention.*(?:no|not).*provider/.test(text)) {
+    return new LlmError(
+      'Vercel AI Gateway could not satisfy zero data retention (ZDR) for this model: no ZDR-capable provider is available. '
+      + 'Set zdr: false, add this model to zdrOverrides with false, or choose a ZDR-supported model.',
+      'INVALID_REQUEST',
+      { status },
+    )
+  }
+  if ((status === 400 || status === 403 || status === 422) && /zero[ _-]?data[ _-]?retention|\bzdr\b/.test(text)) {
+    return new LlmError(
+      'Vercel AI Gateway rejected this request under Zero Data Retention (ZDR). '
+      + 'Enable team-wide ZDR in AI Gateway Settings or use a ZDR-eligible credential/model; '
+      + 'set zdr: false or exempt the model via zdrOverrides to disable the per-request flag.',
+      'INVALID_REQUEST',
+      { status },
+    )
+  }
   let code: 'AUTH' | 'RATE_LIMIT' | 'QUOTA' | 'SERVER' | 'TIMEOUT' | 'CONTEXT_WINDOW_EXCEEDED' | 'INVALID_REQUEST' | 'UNKNOWN_MODEL' | 'UNKNOWN' = 'UNKNOWN'
   if (status === 401) code = 'AUTH'
   else if (status === 403) code = isQuotaExceededError(text) || /token pass|credit|allowance|billing|budget/.test(text) ? 'QUOTA' : 'AUTH'
@@ -171,6 +188,7 @@ export class VercelAdapter extends LlmAdapter {
       ...(temperature === undefined ? {} : { temperature }),
       ...(options.stop === undefined ? {} : { stop: options.stop }),
       ...(options.reasoningEffort === undefined ? {} : { reasoningEffort: options.reasoningEffort }),
+      ...(zdrModeFor(config, options.model) === 'on' ? { zeroDataRetention: true } : {}),
       ...(readImage === undefined ? {} : { readImage }),
       config,
     })

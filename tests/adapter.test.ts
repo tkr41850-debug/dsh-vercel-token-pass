@@ -40,7 +40,7 @@ test('VercelAdapter sends auth, body and streams SSE chunks', async () => {
       { status: 200, headers: { 'content-type': 'text/event-stream' } },
     )
   }
-  const config = resolveConfig({ apiKeyEnv: 'TEST_VERCEL_KEY' })
+  const config = resolveConfig({ apiKeyEnv: 'TEST_VERCEL_KEY', zdr: true })
   const adapter = new VercelAdapter({ ctx: fakeCtx(), getConfig: () => config, fetchImpl })
   const chunks = []
   for await (const chunk of adapter.stream({
@@ -60,6 +60,7 @@ test('VercelAdapter sends auth, body and streams SSE chunks', async () => {
   assert.equal(body.model, 'deepseek/deepseek-v4.1-flash')
   assert.equal(body.max_tokens, 128)
   assert.equal(body.stream, true)
+  assert.deepEqual(body.providerOptions, { gateway: { zeroDataRetention: true } })
   assert.deepEqual(body.messages, [{ role: 'user', content: 'hello' }])
   assert.deepEqual(chunks, [
     { type: 'block-start', index: 0, blockType: 'text' },
@@ -113,4 +114,53 @@ test('VercelAdapter reports a missing credential', async () => {
     if (previousGateway !== undefined) process.env.AI_GATEWAY_API_KEY = previousGateway
     if (previousOidc !== undefined) process.env.VERCEL_OIDC_TOKEN = previousOidc
   }
+})
+
+test('VercelAdapter omits ZDR for a per-model zdrOverrides exception', async () => {
+  process.env.TEST_VERCEL_KEY = 'test-key'
+  let body: Record<string, unknown> | undefined
+  const fetchImpl = async (url: string, init?: RequestInit) => {
+    if (url.endsWith('/models')) return new Response(JSON.stringify(catalogPayload), { status: 200 })
+    body = JSON.parse(String(init?.body))
+    return new Response('data: {"choices":[{"delta":{"content":"hi"},"finish_reason":"stop"}]}\n\ndata: [DONE]\n\n', {
+      status: 200,
+      headers: { 'content-type': 'text/event-stream' },
+    })
+  }
+  const config = resolveConfig({
+    apiKeyEnv: 'TEST_VERCEL_KEY',
+    zdr: true,
+    zdrOverrides: { 'deepseek/deepseek-v4.1-flash': false },
+  })
+  const adapter = new VercelAdapter({ ctx: fakeCtx(), getConfig: () => config, fetchImpl })
+  for await (const _chunk of adapter.stream({
+    provider: 'vercel',
+    model: 'deepseek/deepseek-v4.1-flash',
+    messages: [createUserMessage({ source: { kind: 'user' }, content: [{ type: 'text', text: 'hello' }] })],
+  })) { /* consume */ }
+  assert.equal(body?.providerOptions, undefined)
+})
+
+test('VercelAdapter explains ZDR refusal errors', async () => {
+  process.env.TEST_VERCEL_KEY = 'test-key'
+  const fetchImpl = async (url: string) => {
+    if (url.endsWith('/models')) return new Response(JSON.stringify(catalogPayload), { status: 200 })
+    return new Response(JSON.stringify({
+      error: {
+        message: 'No ZDR (Zero Data Retention) providers or ZDR-attested BYOK credentials available for model: deepseek/deepseek-v4.1-flash.',
+        type: 'no_zdr_providers_available',
+      },
+    }), { status: 400, headers: { 'content-type': 'application/json' } })
+  }
+  const config = resolveConfig({ apiKeyEnv: 'TEST_VERCEL_KEY', zdr: true })
+  const adapter = new VercelAdapter({ ctx: fakeCtx(), getConfig: () => config, fetchImpl })
+  await assert.rejects(async () => {
+    for await (const _chunk of adapter.stream({
+      provider: 'vercel',
+      model: 'deepseek/deepseek-v4.1-flash',
+      messages: [createUserMessage({ source: { kind: 'user' }, content: [{ type: 'text', text: 'hello' }] })],
+    })) { /* consume */ }
+  }, (error: { code?: string; message?: string }) => {
+    return error.code === 'INVALID_REQUEST' && /ZDR/.test(error.message ?? '') && /zdrOverrides/.test(error.message ?? '')
+  })
 })

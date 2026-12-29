@@ -1,6 +1,6 @@
 {
   "name": "dsh-vercel-token-pass",
-  "version": "0.1.1",
+  "version": "0.2.0",
   "description": "DeepSeek Harness LLM provider plugin for Vercel AI Gateway and Token Pass (adapted from Mars-Sea/dsh-commandcode-provider, MIT).",
   "icon": "./icon.svg",
   "type": "module",
@@ -36,7 +36,8 @@
     "cordis.patch.yml",
     "README.md",
     "LICENSE",
-    "NOTICE"
+    "NOTICE",
+    "docs"
   ],
   "scripts": {
     "build": "tsdown",
@@ -78,7 +79,8 @@
     "@deepseek-ai/dsh-attachment": "0.3.0-rc.4 || 0.4.0-rc.1",
     "@deepseek-ai/dsh-credentials": "0.3.0-rc.4 || 0.4.0-rc.1",
     "@deepseek-ai/dsh-llm": "0.3.0-rc.4 || 0.4.0-rc.1",
-    "@deepseek-ai/schemastery": "3.20.0-alpha.4 || ~3.20.0 || 3.20.2-alpha.3 || 3.20.2-alpha.4 || ~3.21.0"
+    "@deepseek-ai/schemastery": "3.20.0-alpha.4 || ~3.20.0 || 3.20.2-alpha.3 || 3.20.2-alpha.4 || ~3.21.0",
+    "@deepseek-ai/dsh-commands": "0.3.0-rc.4 || 0.4.0-rc.1"
   },
   "devDependencies": {
     "@deepseek-ai/cordis": "~4.2.1",
@@ -89,6 +91,7 @@
     "@types/node": "^22.0.0",
     "tsdown": "^0.22.2",
     "tsx": "^4.23.12",
-    "typescript": "^6.0.3"
+    "typescript": "^6.0.3",
+    "@deepseek-ai/dsh-commands": "0.3.0-rc.4"
   }
 }

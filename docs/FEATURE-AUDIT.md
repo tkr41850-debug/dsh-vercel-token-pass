@@ -1,0 +1,95 @@
+# Command Code provider feature audit → Vercel AI Gateway / Token Pass
+
+This audit compares the upstream `Mars-Sea/dsh-commandcode-provider` feature set
+(read from its README and `src/` at the time of the fork) with what this fork
+adapts for Vercel AI Gateway / Token Pass.
+
+Status legend:
+
+- **Adapted** — implemented for Vercel in this fork.
+- **Partial** — the useful Vercel equivalent is implemented, with documented limits.
+- **Dashboard / external** — Vercel provides the feature in the dashboard or CLI, not through this plugin.
+- **Not applicable** — the feature is Command Code-specific or would not be safe/useful on Vercel.
+- **Not ported** — feasible in principle but not implemented; reason noted.
+
+## Provider and model catalog
+
+| # | Upstream Command Code feature | Status | Vercel adaptation / reason |
+| --- | --- | --- | --- |
+| 1 | `commandcode` provider route and configurable Models-page card | Adapted | Route is `vercel`; card is **Vercel AI Gateway**. |
+| 2 | Live model catalog with authless browsing | Adapted | `GET /v1/models`; language models only. |
+| 3 | Static/fallback catalog when discovery fails | Adapted | Nine Token Pass featured models are kept as a local fallback. |
+| 4 | Local catalog cache (`modelsCachePath`) | Adapted | Optional disk cache, written atomically after a live catalog read; used only when live discovery fails and the cached `apiBase` matches. |
+| 5 | Per-plan filtering (plan tiers, out-of-plan, free/paid) | Partial | `featuredModelsOnly` (default `true`) is the Token Pass equivalent; Vercel plans cannot be queried per credential. |
+| 6 | Explicit visible-model picker (`visibleModels`) | Adapted | Explicit allowlist wins over `featuredModelsOnly`; unknown ids are ignored. |
+| 7 | Custom display names (`modelNames`) | Adapted | Same catalog-id-keyed map; model ids and requests are unchanged. |
+| 8 | Context-window overrides (`contextWindow`, `contextWindowOverrides`) | Adapted | Same per-model-wins-over-global behavior. |
+| 9 | Output-token tuning (`maxOutputTokens`) | Adapted | Request, catalog ceiling and config cap are clamped to the smallest positive value. |
+| 10 | Model plan/deal/peak/context badges and descriptions | Partial | Featured models get a **Token Pass** badge and description with context size. Vercel has no Command Code deal/peak-pricing labels to port. |
+| 11 | Model snapshot sync, drift checks, price-table sync scripts | Not ported | The fork uses the live catalog plus static fallback and optional cache instead of maintained snapshots. Vercel catalog rows include pricing, but DSH's adapter model info has no price field. |
+| 12 | Pricing tables, peak/off-peak rates, per-model allowances, cost projection and session-cost readout | Not ported | No DSH adapter pricing contract and upstream's custom cost-projection/client stack was removed. Vercel pricing is available in `/v1/models` for a future cost feature. |
+| 13 | Model analytics/history views | Not ported | Upstream-specific analytics clients and host hooks were removed with the client stack. |
+
+## Credentials and accounts
+
+| # | Upstream Command Code feature | Status | Vercel adaptation / reason |
+| --- | --- | --- | --- |
+| 14 | Credential reference (`apiKeyEnv`), DSH credential store, launching environment, literal `apiKey` | Adapted | Resolved per request; order is literal `apiKey`, configured reference, `AI_GATEWAY_API_KEY`, then `VERCEL_OIDC_TOKEN`. |
+| 15 | Official CLI auth file fallback (`~/.commandcode/auth.json`) | Not adapted | Vercel AI Gateway keys are independent of the Vercel CLI login session; no equivalent file is read automatically. Use an API key, OIDC token, or secret literal. |
+| 16 | Browser OAuth sign-in and account enrollment | Not applicable | Vercel keys are created in the dashboard or with `vercel token-pass` / `vercel ai-gateway api-keys create`; there is no equivalent loopback sign-in endpoint. |
+| 17 | Multi-account rotation, pinning, per-model account rules | Not applicable | Token Pass allowance is shared per team, so rotating keys does not create more quota. Multiple keys from one team would still share the same limit. |
+| 18 | Account status, quota reports (`/alpha/whoami`, `/alpha/usage/summary`, `/alpha/billing/credits`) | Dashboard / external | Vercel's **Token Pass** tab exposes monthly allowance, 5-hour window usage and UTC reset times. No documented public API exists for reading Token Pass plan usage. |
+| 19 | API key validation / account onboarding flows | Partial | Missing credentials and HTTP 401 are classified as DSH credential/auth errors; provider-side key creation remains in Vercel's dashboard/CLI. |
+| 20 | Multiple credential formats and rotation-safe request retry | Not applicable | One Vercel credential is active per request; DSH's normal retry handling applies after retryable provider errors. |
+
+## Plan, usage and ZDR details
+
+| # | Upstream Command Code feature | Status | Vercel adaptation / reason |
+| --- | --- | --- | --- |
+| 21 | `/commandcode` usage command | Partial | `/vercel` reports route, API base, credential presence, visible-model count, ZDR state, provider routing, documented Token Pass limits and dashboard link. It cannot show live allowance because Vercel publishes no usage API. |
+| 22 | Account usage card, sidebar quota card, refresh loops | Not ported | Dependent on the unavailable live usage API and upstream's browser client/Remote stack. |
+| 23 | Plan status, 5-hour, weekly and monthly meters | Partial | Only reactive limit handling is possible: 429 for the 5-hour window (with `Retry-After`) and 403 for monthly/scope limits. Vercel defines no weekly window; the 5-hour window applies to Token Pass ($5/month), not Token Pass Plus ($20/month). |
+| 24 | ZDR toggle and per-model exceptions (`zdr`, `zdrOverrides`) | Adapted | `zdr: true` sends `providerOptions.gateway.zeroDataRetention: true`; `zdrOverrides[model] === false` omits it for that model. Matches upstream's "only false exempts" rule. |
+| 25 | ZDR refusal diagnostics (`cmd_zdr_no_providers`) | Adapted | `no_zdr_providers_available` and other ZDR refusals produce a clear `INVALID_REQUEST` naming `zdr`, `zdrOverrides`, and dashboard-team-wide ZDR. |
+| 26 | Team-wide ZDR and Token Pass ZDR coverage | Dashboard / external | Team-wide ZDR is an AI Gateway Settings toggle. Token Pass featured requests already satisfy Vercel ZDR and disallow-prompt-training policies; Vercel waives the team-wide ZDR per-request fee for featured requests while Token Pass credit remains. |
+| 27 | Automatic plan/deal/peak-price labels and plan-aware model filtering | Not applicable | Vercel has no Command Code plan tiers, deals or peak-pricing schedule. Featured vs non-featured is the available distinction. |
+
+## Request, streaming and protocol behavior
+
+| # | Upstream Command Code feature | Status | Vercel adaptation / reason |
+| --- | --- | --- | --- |
+| 28 | OpenAI-compatible Chat Completions transport | Adapted | `POST /v1/chat/completions` with Bearer auth and attribution headers. |
+| 29 | CLI (`/v1/generate`) and Anthropic Messages transports | Not ported | Vercel AI Gateway also exposes Responses/Messages shapes, but this fork is intentionally OpenAI Chat Completions only. |
+| 30 | SSE text and reasoning streaming | Adapted | Parses OpenAI SSE, emits text/reasoning deltas, buffers tool calls, and maps finish reasons. |
+| 31 | Tool calls and tool-schema normalization | Adapted | Drops unpaired tool calls/results; normalizes non-object root schemas (type-less object, root `$ref`, combinators, scalar roots) to an object schema. |
+| 32 | Image input, vision gating, resize/byte caps | Adapted | Image modalities come from the catalog; images are converted to data URLs through the DSH attachment service with a 1568px long-edge/1 MiB target. |
+| 33 | Image offload cache mitigation (`offloadSeenImagesForCache`) and 32 MiB whole-body budget | Not ported | Command Code-specific CLI cache workaround; Vercel's request body constraints are not documented as a matching 32 MiB cap. |
+| 34 | Stop sequences | Adapted | Vercel Chat Completions accepts `stop`; the provider passes it through. |
+| 35 | Usage, prompt-cache and reasoning-token accounting | Adapted | Maps `usage` fields and keeps cache-read tokens disjoint from input tokens; emits reasoning-token counts when reported. |
+| 36 | Reasoning replay and tool-pair replay rules | Partial | Replays assistant text/tool calls with matching tool results and optional `reasoning_content`; no provider-signed/encrypted reasoning blocks exist on this API. |
+| 37 | Reasoning stalls, DSML detection, raw stream tracing | Not ported | Command Code-specific diagnostics; Vercel malformed streams still fail with `MALFORMED_RESPONSE`. |
+| 38 | Timeouts (request headers, stream idle) | Adapted | `requestTimeoutMs` and `streamIdleTimeoutMs`, both default 300s, with AbortController handling. |
+| 39 | Retries and provider retry policy | Partial | Relies on DSH runtime retry behavior plus `Retry-After`; no upstream-style per-step budget or providerRetryPolicy override. |
+| 40 | Request routing (`providerOrder`, `providerOnly`) | Adapted | Emitted as `providerOptions.gateway.order` / `.only`. |
+| 41 | Volatile/live settings updates | Adapted | Config fields are marked volatile and unwrapped per request, so saved profile settings reach the next request without a restart. `apiKey` stays composition-only. |
+
+## Web search, UI and operations
+
+| # | Upstream Command Code feature | Status | Vercel adaptation / reason |
+| --- | --- | --- | --- |
+| 42 | DSH web-search provider using the same API key | Not adapted | Vercel offers model-side search tools in Chat Completions/Messages/Responses (Perplexity, Exa, Tako, Browserbase, DeepSeek, Parallel, provider-native tools), not a standalone `/web-search` backend. DSH's `web_search` provider remains on its other backend; adding a Vercel-backed standalone search would require a model call and a different tool contract. |
+| 43 | Web settings page with accounts, model display, context and advanced cards | Partial | Models-page card and `/vercel` command are provided; editing is through profile config. The upstream React client, account cards, quota card and update UI were removed rather than half-ported. |
+| 44 | TUI settings page and `/commandcode` command | Partial | `/vercel` works wherever DSH mounts the commands service, including TUI/Web; no custom TUI settings form. |
+| 45 | Browser locale switching / English–Chinese command copy | Not ported | Command output is English. Locale bundles remain for DSH package metadata; full upstream i18n client was not ported. |
+| 46 | Update checks, service status/health probes, plugin update UI | Not ported | Upstream client/browser network surfaces; install updates use DSH's Git/plugin page and GitHub Releases. |
+| 47 | Official CLI / shell integration and `Dsh` profile help text | Not ported | Upstream install/update notes are adapted in this README; no Command Code CLI dependency exists. |
+| 48 | CI/CD, packaging and release automation | Adapted independently | This fork has its own CI, security audit, tag release workflow, package verifier, and Git-install-compatible committed `lib/`. |
+
+## Deliberate non-parity summary
+
+1. **No multi-account rotation / OAuth sign-in** — Vercel Token Pass is team-scoped and has no matching account API or loopback sign-in flow.
+2. **No live 5-hour/monthly quota panel** — Vercel documents no public API for Token Pass usage; the dashboard Token Pass tab is authoritative. The plugin handles 429/403 reactively and documents the limits.
+3. **No weekly quota** — Vercel's Token Pass docs define a 5-hour window (Token Pass $5 tier only) and a monthly allowance, not a weekly window.
+4. **No standalone DSH web-search backend** — Vercel search is a model-side tool, not a standalone search endpoint.
+5. **No custom cost/price analytics or client UI** — Upstream's price snapshots/cost projection and React settings/sidebar/update stack were removed; catalog pricing remains available in Vercel's API for future work.
+6. **OpenAI Chat Completions only** — CLI `generate` and Anthropic Messages transports are not ported.

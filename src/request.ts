@@ -13,6 +13,7 @@ export interface BuildChatRequestInput {
   temperature?: number
   stop?: readonly string[]
   reasoningEffort?: ReasoningEffortId
+  zeroDataRetention?: boolean
   readImage?: (ref: ImageAttachmentRef) => Promise<string>
   config: ResolvedConfig
 }
@@ -27,7 +28,7 @@ export interface ChatRequestBody {
   stop?: string[]
   reasoning_effort?: string
   tools?: unknown[]
-  providerOptions?: { gateway: { order?: string[]; only?: string[] } }
+  providerOptions?: { gateway: { order?: string[]; only?: string[]; zeroDataRetention?: boolean } }
 }
 
 export async function buildChatRequestBody(input: BuildChatRequestInput): Promise<ChatRequestBody> {
@@ -49,9 +50,12 @@ export async function buildChatRequestBody(input: BuildChatRequestInput): Promis
     body.reasoning_effort = input.reasoningEffort === 'off' ? 'none' : String(input.reasoningEffort)
   }
   if (tools.length > 0) body.tools = tools
-  const gateway: { order?: string[]; only?: string[] } = {}
+  const gateway: { order?: string[]; only?: string[]; zeroDataRetention?: boolean } = {}
   if (input.config.providerOrder.length > 0) gateway.order = [...input.config.providerOrder]
   if (input.config.providerOnly.length > 0) gateway.only = [...input.config.providerOnly]
-  if (gateway.order !== undefined || gateway.only !== undefined) body.providerOptions = { gateway }
+  if (input.zeroDataRetention === true) gateway.zeroDataRetention = true
+  if (gateway.order !== undefined || gateway.only !== undefined || gateway.zeroDataRetention !== undefined) {
+    body.providerOptions = { gateway }
+  }
   return body
 }

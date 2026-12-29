@@ -2,16 +2,19 @@
 
 A standalone **DeepSeek Harness (DSH)** provider plugin for **[Vercel AI Gateway](https://vercel.com/docs/ai-gateway) / [Token Pass](https://vercel.com/docs/ai-gateway/token-pass)**.
 
-Forked and adapted from [`Mars-Sea/dsh-commandcode-provider`](https://github.com/Mars-Sea/dsh-commandcode-provider) (MIT): the DSH adapter contract, credential handling, model metadata, image transport and error taxonomy are retained, while the upstream Command Code gateway, account rotation, plans, usage dashboard, browser login, web-search and settings UI have been replaced by a focused Vercel AI Gateway transport.
+Forked and adapted from [`Mars-Sea/dsh-commandcode-provider`](https://github.com/Mars-Sea/dsh-commandcode-provider) (MIT). The DSH adapter contract, credential handling, model metadata, image transport, error taxonomy and settings plumbing are retained, while Command Code–only features (account pools, browser login, Command Code plan tiers, cost analytics, web-search backend and custom UI) are replaced by Vercel AI Gateway equivalents where they exist. See the [feature audit](docs/FEATURE-AUDIT.md) for the complete mapping.
 
 ## What it provides
 
 - Registers the `vercel` provider route and a Models-page card.
-- Uses Vercel's public `GET /v1/models` catalog for context windows, output limits, input modalities and reasoning effort levels.
-- **Token Pass featured models only by default** (set `featuredModelsOnly: false` to list the whole language catalog).
-- OpenAI-compatible `POST /v1/chat/completions` streaming with text, reasoning, tool calls, usage and cache accounting.
+- Uses Vercel's public `GET /v1/models` catalog for context windows, output limits, input modalities and reasoning effort levels, with an optional disk cache fallback (`modelsCachePath`).
+- **Token Pass featured models only by default**; `visibleModels` selects an explicit picker allowlist and `featuredModelsOnly: false` lists the whole language catalog. Featured models carry a **Token Pass** badge.
+- OpenAI-compatible `POST /v1/chat/completions` streaming with text, reasoning, tool calls, usage and cache accounting; tool parameter schemas are normalized to an object root.
 - Auth from `AI_GATEWAY_API_KEY` (standard or Token Pass-scoped), `VERCEL_OIDC_TOKEN`, or a literal/config `apiKey`; resolved per request.
 - Optional AI Gateway provider routing via `providerOrder` / `providerOnly` (`providerOptions.gateway.order` / `.only`).
+- Optional per-request **Zero Data Retention** via `zdr` and per-model `zdrOverrides`, mapped to `providerOptions.gateway.zeroDataRetention`.
+- `/vercel` slash command reports provider details, credential presence, visible models, ZDR state, routing, documented Token Pass limits and the dashboard link.
+- Saved profile settings are read live (volatile config references) so the next request picks them up without a restart.
 - Text and image requests; request images are normalized through the DSH attachment service.
 
 ## Token Pass notes
@@ -71,7 +74,7 @@ You can also install a tagged release tarball from the GitHub Releases page:
 
 ```sh
 dsh plugin --profile web add \
-  https://github.com/tkr41850-debug/dsh-vercel-token-pass/releases/download/v0.1.1/dsh-vercel-token-pass-0.1.1.tgz
+  https://github.com/tkr41850-debug/dsh-vercel-token-pass/releases/download/v0.2.0/dsh-vercel-token-pass-0.2.0.tgz
 ```
 
 For local development, clone this repository and link the checkout:
@@ -136,8 +139,13 @@ Example row (`cordis.patch.yml`):
     apiKeyEnv: AI_GATEWAY_API_KEY
     # apiBase: https://ai-gateway.vercel.sh/v1
     # featuredModelsOnly: true
+    # visibleModels: [deepseek/deepseek-v4.1-flash, zai/glm-5.3]
+    # modelNames: { "deepseek/deepseek-v4.1-flash": "DeepSeek V4.1 Flash" }
     # providerOrder: [token-pass]
     # providerOnly: [token-pass]
+    # zdr: true
+    # zdrOverrides: { "zai/glm-5.3": false }
+    # modelsCachePath: ~/.dsh/vercel-models-cache.json
 ```
 
 | Field | Default | Description |
@@ -145,12 +153,16 @@ Example row (`cordis.patch.yml`):
 | `apiKeyEnv` | `AI_GATEWAY_API_KEY` | Credential reference resolved per request. |
 | `apiKey` | — | Literal composition-only secret override. |
 | `apiBase` | `https://ai-gateway.vercel.sh/v1` | Gateway API root; must end in `/v1` (added automatically). |
-| `featuredModelsOnly` | `true` | List only Token Pass featured models in the picker. |
+| `featuredModelsOnly` | `true` | List only Token Pass featured models unless `visibleModels` is set. |
+| `visibleModels` | — | Explicit picker allowlist; wins over `featuredModelsOnly`, ignored ids are skipped. |
 | `providerOrder` | — | `providerOptions.gateway.order` for every request. |
 | `providerOnly` | — | `providerOptions.gateway.only` for every request. |
+| `zdr` | `false` | Require zero-data-retention providers per request (`providerOptions.gateway.zeroDataRetention: true`). |
+| `zdrOverrides` | — | Per-model ZDR exceptions; only `false` exempts a model while `zdr` is on. |
 | `modelNames` | — | Display-name overrides by model id. |
 | `contextWindow` / `contextWindowOverrides` | catalog | Context-window overrides. |
 | `maxOutputTokens` | catalog `max_tokens` | Upper output-token cap. |
+| `modelsCachePath` | — | Optional disk cache of the public catalog; used only when live discovery fails. |
 | `requestTimeoutMs` / `streamIdleTimeoutMs` | `300000` | Header and stream-idle timeouts. |
 
 ## Develop and test
@@ -163,34 +175,39 @@ npm run build
 npm run test:pack
 ```
 
-Tests cover catalog normalization and fallback, request/message conversion, SSE streaming (text, reasoning, tool calls, usage, errors), credential resolution and plugin registration.
+Tests cover catalog normalization, caching and fallback, visibility and metadata, request/message conversion, tool-schema normalization, SSE streaming (text, reasoning, tool calls, usage, errors), credential resolution, ZDR behavior, volatile live config, the `/vercel` command and plugin registration.
 
 ## CI/CD
 
 - `.github/workflows/ci.yml` runs typecheck, tests, build, a committed-`lib/` drift check, and package verification on every push/PR.
-- `.github/workflows/release.yml` runs on `v*` tags (or manual dispatch), verifies the build, creates a GitHub Release with the packed tarball, and publishes to npm when an `NPM_TOKEN` repository secret is configured.
+- `.github/workflows/release.yml` runs on `v*` tags, verifies the build, creates a GitHub Release with the packed tarball, and publishes to npm when an `NPM_TOKEN` repository secret is configured.
 - `.github/workflows/security.yml` runs a production dependency audit.
 
 ## Provider details and parity
 
-This fork focuses on the Vercel AI Gateway transport and does **not** currently port the upstream Command Code provider's plan/quota/ZDR detail surfaces:
+The upstream Command Code provider has a broad feature set; this fork adapts the
+parts Vercel AI Gateway exposes. The full line-by-line mapping is in
+[`docs/FEATURE-AUDIT.md`](docs/FEATURE-AUDIT.md); the main differences are:
 
 | Area | Status in this plugin | Vercel equivalent |
 | --- | --- | --- |
-| Subscription plan / live quota panel | Not included | Token Pass tab in the Vercel dashboard: monthly allowance used, 5-hour window usage, and UTC reset times |
-| Usage windows | Not queried or displayed | Token Pass ($5/month) has a 5-hour window limited to 20% of the monthly allowance plus a monthly allowance; Token Pass Plus ($20/month) has no 5-hour limit. Vercel's docs define no weekly window. |
-| Limit handling | Reactive error mapping only | HTTP `429` for the 5-hour limit (with `Retry-After`), `403` when a Token Pass-scoped key is out of monthly credit or used on a non-featured model; both are mapped to DSH rate-limit/quota errors |
-| Zero Data Retention (ZDR) | Not configurable here | Token Pass featured-model requests satisfy Vercel's ZDR and disallow-prompt-training policies; team-wide ZDR is an AI Gateway Settings toggle; Vercel also supports per-request `providerOptions.gateway.zeroDataRetention` |
-| Response usage/cache accounting | Included | OpenAI-compatible `usage` fields, including prompt-cache and reasoning-token counts when returned |
+| Provider route, catalog, featured filter, `visibleModels`, `modelNames`, context/output tuning, disk cache | Adapted | `/v1/models`, Token Pass featured ids, optional cache |
+| `/vercel` provider-details command | Adapted | Reports route, credential presence, visible models, routing, ZDR state, documented limits and dashboard link |
+| Token Pass live plan/quota panel | Not available via public API | Vercel dashboard **Token Pass** tab: monthly allowance, 5-hour window usage and UTC reset times |
+| Usage windows | Reactive error mapping only | Token Pass ($5/month): 5-hour window limited to 20% of monthly allowance plus monthly allowance; Token Pass Plus ($20/month): no 5-hour limit. Vercel defines no weekly window. HTTP `429` (with `Retry-After`) and `403` map to DSH rate-limit/quota errors. |
+| Zero Data Retention (ZDR) | Adapted | `zdr` sends per-request `providerOptions.gateway.zeroDataRetention: true`; `zdrOverrides[model] === false` exempts a model. Team-wide ZDR remains in AI Gateway Settings; Token Pass featured requests already satisfy Vercel ZDR/disallow-prompt-training policies. |
+| Response usage/cache accounting | Adapted | OpenAI-compatible `usage` fields, including prompt-cache and reasoning tokens when returned |
+| Multi-account rotation, browser sign-in | Not applicable | Token Pass allowance is shared per team; keys are created in Vercel's dashboard/CLI |
+| Custom cost analytics, price snapshots, web-search backend, TUI/Web settings client | Not ported | See audit for reasons; upstream's custom client stack and price tables were Command Code-specific |
 
 Vercel does not document a public REST API for reading Token Pass plan usage, so there is no reliable live 5-hour/monthly quota to display in the plugin. The dashboard Token Pass tab is the source of truth.
 
 ## Limitations
 
-- Command Code–specific features from upstream (account pools, browser sign-in, plan/quota dashboards, `/commandcode`, cost analytics, web search, TUI settings, model snapshot sync) are intentionally not part of this fork.
-- Only the OpenAI-compatible Chat Completions surface is used; Anthropic Messages/OpenAI Responses are not implemented.
-- Model catalog metadata is advisory; `featuredModelsOnly` only filters the picker, while exact non-featured model ids can still be routed directly if requested.
-- No disk cache of the model catalog yet (`modelsCachePath` is reserved).
+- Command Code–specific features from upstream (account pools, browser sign-in, Command Code plan tiers/deals, live quota dashboards, cost analytics, standalone web-search backend, custom TUI/Web settings client, model snapshot/price sync) are intentionally not part of this fork; see [`docs/FEATURE-AUDIT.md`](docs/FEATURE-AUDIT.md).
+- Only the OpenAI-compatible Chat Completions surface is used; Anthropic Messages and OpenAI Responses are not implemented.
+- Model catalog metadata is advisory; `featuredModelsOnly`/`visibleModels` only filter the picker, while exact non-featured model ids can still be routed directly if requested.
+- Live Token Pass plan and 5-hour/monthly usage are not displayed by the plugin because Vercel publishes no public usage API; use the dashboard Token Pass tab and the `/vercel` command's documented limits.
 
 ## License
 

@@ -8,6 +8,9 @@
  */
 import { attributionHeaders, ReasoningEffortId, type LlmModelInfo, type LlmResolvedModelInfo } from '@deepseek-ai/dsh-llm'
 import type { ResolvedConfig } from './config.ts'
+import { mkdir, readFile, rename, writeFile } from 'node:fs/promises'
+import { homedir } from 'node:os'
+import { dirname, join } from 'node:path'
 
 export interface VercelCatalogModel {
   id: string
@@ -110,12 +113,11 @@ export function parseVercelCatalog(payload: unknown): VercelCatalogModel[] {
 
 export type FetchLike = (input: string, init?: RequestInit) => Promise<Response>
 
-/** Fetch the public Vercel AI Gateway model catalog. */
-export async function fetchVercelCatalog(
+async function fetchVercelCatalogPayload(
   config: ResolvedConfig,
   fetchImpl: FetchLike = fetch,
   signal?: AbortSignal,
-): Promise<VercelCatalogModel[]> {
+): Promise<unknown> {
   const controller = new AbortController()
   const timeoutMs = Math.min(config.requestTimeoutMs, 30_000)
   const timer = setTimeout(() => controller.abort(), timeoutMs)
@@ -130,15 +132,63 @@ export async function fetchVercelCatalog(
       signal: combined,
     })
     if (!response.ok) throw new Error(`Vercel AI Gateway catalog returned HTTP ${response.status}`)
-    return parseVercelCatalog(await response.json())
+    return await response.json()
   } finally {
     clearTimeout(timer)
   }
 }
 
+/** Fetch the public Vercel AI Gateway model catalog. */
+export async function fetchVercelCatalog(
+  config: ResolvedConfig,
+  fetchImpl: FetchLike = fetch,
+  signal?: AbortSignal,
+): Promise<VercelCatalogModel[]> {
+  return parseVercelCatalog(await fetchVercelCatalogPayload(config, fetchImpl, signal))
+}
+
+function cachePathFor(path: string): string {
+  if (path === '~') return homedir()
+  return path.startsWith('~/') ? join(homedir(), path.slice(2)) : path
+}
+
+async function writeCatalogCache(config: ResolvedConfig, payload: unknown): Promise<void> {
+  if (config.modelsCachePath === undefined) return
+  const target = cachePathFor(config.modelsCachePath)
+  const temporary = `${target}.${process.pid}.${Date.now()}.tmp`
+  try {
+    await mkdir(dirname(target), { recursive: true })
+    await writeFile(temporary, `${JSON.stringify({ version: 1, apiBase: config.apiBase, savedAt: new Date().toISOString(), payload })}\n`, 'utf8')
+    await rename(temporary, target)
+  } catch {
+    // The catalog cache is an optional offline fallback; a write failure must not fail the live read.
+  }
+}
+
+async function readCatalogCache(config: ResolvedConfig): Promise<VercelCatalogModel[]> {
+  if (config.modelsCachePath === undefined) return []
+  try {
+    const parsed: unknown = JSON.parse(await readFile(cachePathFor(config.modelsCachePath), 'utf8'))
+    if (!isRecord(parsed) || parsed.version !== 1 || parsed.apiBase !== config.apiBase) return []
+    return parseVercelCatalog(parsed.payload)
+  } catch {
+    return []
+  }
+}
+
 export async function loadVercelCatalog(config: ResolvedConfig, fetchImpl?: FetchLike, signal?: AbortSignal): Promise<VercelCatalogModel[]> {
-  const live = await fetchVercelCatalog(config, fetchImpl, signal).catch(() => [])
-  if (live.length > 0) return live
+  try {
+    const payload = await fetchVercelCatalogPayload(config, fetchImpl, signal)
+    const live = parseVercelCatalog(payload)
+    if (live.length > 0) {
+      await writeCatalogCache(config, payload)
+      return live
+    }
+  } catch {
+    // Fall through to the disk cache and then the static featured-model snapshot.
+  }
+  const cached = await readCatalogCache(config)
+  if (cached.length > 0) return cached
   return [...FALLBACK_FEATURED_MODELS]
 }
 
@@ -152,13 +202,25 @@ function applyOverrides(model: VercelCatalogModel, config: ResolvedConfig): Verc
   }
 }
 
+function formatContext(contextWindow: number): string {
+  if (contextWindow >= 1_000_000) return `${Number((contextWindow / 1_000_000).toFixed(2))}M`
+  if (contextWindow >= 1_000) return `${Number((contextWindow / 1_000).toFixed(1))}K`
+  return String(contextWindow)
+}
+
 function toInfo(provider: string, model: VercelCatalogModel): LlmModelInfo {
+  const description = model.featured
+    ? model.contextWindow === undefined
+      ? 'Token Pass featured model'
+      : `Token Pass featured model · ${formatContext(model.contextWindow)} context`
+    : model.description
   return {
     provider,
     id: model.id,
     name: model.name,
-    ...(model.description === undefined ? {} : { description: model.description }),
+    ...(description === undefined ? {} : { description }),
     inputModalities: model.inputModalities,
+    ...(model.featured ? { badge: { text: { en: 'Token Pass' }, tone: 'info' as const } } : {}),
   }
 }
 
@@ -183,9 +245,13 @@ export async function listVercelModels(
   source?: readonly VercelCatalogModel[],
 ): Promise<readonly LlmModelInfo[]> {
   const catalog = (source ?? await loadVercelCatalog(config, fetchImpl, signal)).map((model) => applyOverrides(model, config))
-  const selected = config.featuredModelsOnly ? catalog.filter((model) => model.featured) : catalog
+  const selected = config.visibleModels.length > 0
+    ? catalog.filter((model) => config.visibleModels.includes(model.id))
+    : config.featuredModelsOnly
+      ? catalog.filter((model) => model.featured)
+      : catalog
   const sorted = [...selected]
-  if (config.featuredModelsOnly) {
+  if (config.visibleModels.length === 0 && config.featuredModelsOnly) {
     sorted.sort((a, b) => {
       const ai = FEATURED_ORDER.get(a.id as (typeof FEATURED_MODEL_IDS)[number]) ?? Number.MAX_SAFE_INTEGER
       const bi = FEATURED_ORDER.get(b.id as (typeof FEATURED_MODEL_IDS)[number]) ?? Number.MAX_SAFE_INTEGER

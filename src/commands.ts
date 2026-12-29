@@ -1,0 +1,69 @@
+/**
+ * `/vercel` slash command — Vercel AI Gateway / Token Pass provider details.
+ *
+ * Vercel does not expose a public API for Token Pass plan usage, so this
+ * reports configuration, credential presence, model visibility, ZDR state and
+ * the documented limit semantics, with a link to the dashboard Token Pass tab.
+ */
+import type { Context } from '@deepseek-ai/cordis'
+import type { CommandDefinition } from '@deepseek-ai/dsh-commands'
+import { DISPLAY_NAME, PROVIDER, resolveApiKey, type ResolvedConfig } from './config.ts'
+import type { VercelAdapter } from './adapter.ts'
+
+export const TOKEN_PASS_DASHBOARD_URL = 'https://vercel.com/d?to=%2F%5Bteam%5D%2F%7E%2Fai-gateway%2Ftoken-pass'
+
+export interface VercelCommandDeps {
+  ctx: Context
+  config: () => ResolvedConfig
+  adapter: VercelAdapter
+}
+
+export function commandDefinition(deps: VercelCommandDeps): CommandDefinition {
+  return {
+    name: 'vercel',
+    description: 'Vercel AI Gateway / Token Pass provider details',
+    input: { hint: '[status]' },
+    handler: async () => {
+      try {
+        const config = deps.config()
+        let credential = 'missing'
+        try {
+          await resolveApiKey(deps.ctx, config)
+          credential = 'configured'
+        } catch {
+          credential = 'missing'
+        }
+        let modelCount: number | undefined
+        try {
+          modelCount = (await deps.adapter.listModels(PROVIDER)).length
+        } catch {
+          modelCount = undefined
+        }
+        const exemptions = Object.entries(config.zdrOverrides).filter(([, value]) => value === false).map(([id]) => id)
+        const lines = [
+          DISPLAY_NAME,
+          `Provider route: ${PROVIDER}`,
+          `API base: ${config.apiBase}`,
+          `Credential: ${credential} (reference ${config.apiKeyEnv}; fallback VERCEL_OIDC_TOKEN)`,
+          `Models: ${modelCount === undefined ? 'unavailable' : `${modelCount} visible`} (${config.visibleModels.length > 0 ? `${config.visibleModels.length} explicit visibleModels` : config.featuredModelsOnly ? 'Token Pass featured only' : 'full language catalog'})`,
+          `ZDR: ${config.zdr ? `on${exemptions.length > 0 ? ` (exempt: ${exemptions.join(', ')})` : ''}` : 'off; Token Pass featured requests already satisfy Vercel ZDR and disallow-prompt-training policies'}`,
+          `Provider routing: order=${config.providerOrder.length > 0 ? config.providerOrder.join(',') : '(default)'}; only=${config.providerOnly.length > 0 ? config.providerOnly.join(',') : '(default)'}`,
+          '',
+          'Token Pass usage and plan:',
+          '- Token Pass ($5/month): 5-hour window limited to 20% of the monthly allowance, plus the monthly allowance; no weekly window.',
+          '- Token Pass Plus ($20/month): monthly allowance with no 5-hour window.',
+          '- Live allowance, 5-hour usage and UTC resets: open the Vercel dashboard Token Pass tab:',
+          `  ${TOKEN_PASS_DASHBOARD_URL}`,
+          '- This plugin maps 429 (5-hour limit, with Retry-After) and 403 (monthly/scope) responses to DSH rate-limit/quota errors; Vercel exposes no public API for the live quota.',
+        ]
+        return { kind: 'success', text: lines.join('\n') }
+      } catch (error: unknown) {
+        return { kind: 'error', text: `Vercel provider status failed: ${error instanceof Error ? error.message : String(error)}` }
+      }
+    },
+  }
+}
+
+export function applyCommands(ctx: Context, deps: VercelCommandDeps): void {
+  ctx.commands.register(commandDefinition(deps))
+}

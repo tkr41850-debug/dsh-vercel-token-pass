@@ -5,6 +5,7 @@
 import z from '@deepseek-ai/schemastery'
 import { credentialRef, type CredentialProvider } from '@deepseek-ai/dsh-credentials'
 import { LlmError } from '@deepseek-ai/dsh-llm'
+import { markVolatileFields, unwrapVolatileConfig } from './config-volatile.ts'
 
 export const PROVIDER = 'vercel'
 export const PLUGIN_NAME = 'llm-vercel'
@@ -25,8 +26,10 @@ export interface Config {
   apiKey?: string
   /** Base URL for Vercel AI Gateway; defaults to https://ai-gateway.vercel.sh/v1. */
   apiBase?: string
-  /** Show only Token Pass featured models; defaults to true. */
+  /** Show only Token Pass featured models; defaults to true unless visibleModels is set. */
   featuredModelsOnly?: boolean
+  /** Optional explicit picker allowlist; unset means use featuredModelsOnly. */
+  visibleModels?: string[]
   /** Optional display-name overrides keyed by catalog model id. */
   modelNames?: Record<string, string>
   /** Global context-window override for every catalog model. */
@@ -39,41 +42,51 @@ export interface Config {
   providerOrder?: string[]
   /** Optional AI Gateway provider restriction (`providerOptions.gateway.only`). */
   providerOnly?: string[]
+  /** Require zero-data-retention providers for chat requests; defaults to false. */
+  zdr?: boolean
+  /** Per-model ZDR exceptions; only `false` exempts a model while zdr is on. */
+  zdrOverrides?: Record<string, boolean>
   /** Milliseconds to wait for response headers; defaults to 300s. */
   requestTimeoutMs?: number
   /** Milliseconds without a stream chunk before treating the connection as dead; defaults to 300s. */
   streamIdleTimeoutMs?: number
-  /** Optional model-catalog cache path (reserved for a future disk cache). */
+  /** Optional path for a disk cache of the public model catalog. */
   modelsCachePath?: string
 }
 
-export const Config: z<Config> = z.object({
+export const Config: z<Config> = z.object(markVolatileFields({
   apiKeyEnv: z.string().role('credential-ref').default(DEFAULT_API_KEY_ENV),
   apiKey: z.string().role('secret'),
   apiBase: z.string(),
   featuredModelsOnly: z.boolean(),
+  visibleModels: z.array(z.string()),
   modelNames: z.dict(z.string()),
   contextWindow: z.number().min(1).max(MAX_CONTEXT_WINDOW).step(1),
   contextWindowOverrides: z.dict(z.number().min(1).max(MAX_CONTEXT_WINDOW).step(1)),
   maxOutputTokens: z.number().min(1).max(MAX_OUTPUT_TOKENS).step(1),
   providerOrder: z.array(z.string()),
   providerOnly: z.array(z.string()),
+  zdr: z.boolean(),
+  zdrOverrides: z.dict(z.boolean()),
   requestTimeoutMs: z.number().min(1).max(MAX_TIMER_DELAY_MS),
   streamIdleTimeoutMs: z.number().min(1).max(MAX_TIMER_DELAY_MS),
   modelsCachePath: z.string(),
-})
+}, ['apiKey']))
 
 export interface ResolvedConfig {
   apiKeyEnv: string
   apiKey?: string
   apiBase: string
   featuredModelsOnly: boolean
+  visibleModels: readonly string[]
   modelNames: Readonly<Record<string, string>>
   contextWindow?: number
   contextWindowOverrides: Readonly<Record<string, number>>
   maxOutputTokens?: number
   providerOrder: readonly string[]
   providerOnly: readonly string[]
+  zdr: boolean
+  zdrOverrides: Readonly<Record<string, boolean>>
   requestTimeoutMs: number
   streamIdleTimeoutMs: number
   modelsCachePath?: string
@@ -81,6 +94,15 @@ export interface ResolvedConfig {
 
 function positiveInt(value: unknown): number | undefined {
   return typeof value === 'number' && Number.isInteger(value) && value > 0 ? value : undefined
+}
+
+function readBooleanMap(value: unknown): Record<string, boolean> {
+  if (typeof value !== 'object' || value === null || Array.isArray(value)) return {}
+  const out: Record<string, boolean> = {}
+  for (const [key, item] of Object.entries(value)) {
+    if (typeof item === 'boolean') out[key] = item
+  }
+  return out
 }
 
 function readStringMap(value: unknown): Record<string, string> {
@@ -131,7 +153,8 @@ export function normalizeApiBase(raw: string | undefined): string {
   return url.toString().replace(/\/+$/, '')
 }
 
-export function resolveConfig(config: Config = {}): ResolvedConfig {
+export function resolveConfig(input: Config = {}): ResolvedConfig {
+  const config = unwrapVolatileConfig(input)
   const apiKeyEnv = typeof config.apiKeyEnv === 'string' && config.apiKeyEnv.trim() !== ''
     ? config.apiKeyEnv.trim()
     : DEFAULT_API_KEY_ENV
@@ -143,18 +166,27 @@ export function resolveConfig(config: Config = {}): ResolvedConfig {
     ...(apiKey === undefined ? {} : { apiKey }),
     apiBase: normalizeApiBase(config.apiBase),
     featuredModelsOnly: config.featuredModelsOnly !== false,
+    visibleModels: readStringList(config.visibleModels),
     modelNames: readStringMap(config.modelNames),
     ...(contextWindow === undefined || contextWindow > MAX_CONTEXT_WINDOW ? {} : { contextWindow }),
     contextWindowOverrides: readNumberMap(config.contextWindowOverrides, MAX_CONTEXT_WINDOW),
     ...(maxOutputTokens === undefined || maxOutputTokens > MAX_OUTPUT_TOKENS ? {} : { maxOutputTokens }),
     providerOrder: readStringList(config.providerOrder),
     providerOnly: readStringList(config.providerOnly),
+    zdr: config.zdr === true,
+    zdrOverrides: readBooleanMap(config.zdrOverrides),
     requestTimeoutMs: positiveInt(config.requestTimeoutMs) ?? DEFAULT_REQUEST_TIMEOUT_MS,
     streamIdleTimeoutMs: positiveInt(config.streamIdleTimeoutMs) ?? DEFAULT_STREAM_IDLE_TIMEOUT_MS,
     ...(typeof config.modelsCachePath === 'string' && config.modelsCachePath.trim() !== ''
       ? { modelsCachePath: config.modelsCachePath.trim() }
       : {}),
   }
+}
+
+/** Effective ZDR decision for one model: on, off, or exempted by a per-model override. */
+export function zdrModeFor(config: ResolvedConfig, modelId: string): 'on' | 'off' | 'exempt' {
+  if (!config.zdr) return 'off'
+  return config.zdrOverrides[modelId] === false ? 'exempt' : 'on'
 }
 
 export interface CredentialContext {

@@ -9,6 +9,7 @@
 import type { Context } from '@deepseek-ai/cordis'
 import {
   Config,
+  zdrModeFor,
   DEFAULT_API_BASE,
   DEFAULT_API_KEY_ENV,
   DISPLAY_NAME,
@@ -29,6 +30,7 @@ import {
   parseVercelCatalog,
   resolveVercelModel,
 } from './catalog.ts'
+import { applyCommands, TOKEN_PASS_DASHBOARD_URL } from './commands.ts'
 import { buildChatRequestBody } from './request.ts'
 import { messagesToOpenAI, toolsToOpenAI } from './messages.ts'
 import { streamOpenAIChunks } from './stream.ts'
@@ -43,7 +45,9 @@ export {
   FALLBACK_FEATURED_MODELS,
   PLUGIN_NAME,
   PROVIDER,
+  TOKEN_PASS_DASHBOARD_URL,
   VercelAdapter,
+  applyCommands,
   buildChatRequestBody,
   fetchVercelCatalog,
   listVercelModels,
@@ -54,6 +58,7 @@ export {
   resolveApiKey,
   resolveConfig,
   resolveVercelModel,
+  zdrModeFor,
   streamOpenAIChunks,
   toolsToOpenAI,
 }
@@ -61,20 +66,24 @@ export {
 export const name = PLUGIN_NAME
 
 export function apply(ctx: Context, config: Config = {}): void {
-  const resolved = resolveConfig(config)
-  const adapter = new VercelAdapter({ ctx, getConfig: () => resolved })
+  const current = () => resolveConfig(config)
+  const initial = current()
+  const adapter = new VercelAdapter({ ctx, getConfig: current })
   ctx.llm.registerConfigurableProviders([
     {
       provider: PROVIDER,
       displayName: DISPLAY_NAME,
       settingsNs: PLUGIN_NAME,
       settingsPath: [],
-      defaultBaseURL: resolved.apiBase,
+      defaultBaseURL: initial.apiBase,
       baseURLEnv: ['AI_GATEWAY_API_KEY'],
     },
   ])
   ctx.llm.registerAdapter([PROVIDER], adapter)
+  ctx.inject(['commands'], (commandCtx) => {
+    applyCommands(commandCtx, { ctx, config: current, adapter })
+  })
   if (ctx.logger?.info) {
-    ctx.logger.info(`llm-vercel: registered provider "${PROVIDER}" at ${resolved.apiBase} (Token Pass featured models${resolved.featuredModelsOnly ? ' only' : ' plus all gateway models'})`)
+    ctx.logger.info(`llm-vercel: registered provider "${PROVIDER}" at ${initial.apiBase} (Token Pass featured models${initial.featuredModelsOnly ? ' only' : ' plus all gateway models'})`)
   }
 }
