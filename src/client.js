@@ -109,6 +109,14 @@ window.__ModuleLoader__.load({
       defaultAccountTag: "Default",
       cancel: "Cancel",
       usageAllowanceHint: "Token Pass is $5/month and includes a monthly allowance covering up to $100 in list-price usage (varies by model; Token Pass Plus $20/month covers up to $200).",
+      cardLoading: "Checking usage…",
+      cardUnavailable: "Usage unavailable",
+      cardNotConfigured: "Not configured",
+      cardActive: "Active",
+      cardNoTokenPass: "No Token Pass",
+      cardRemaining: "Remaining",
+      cardFiveHour: "5-hour",
+      cardOpen: "Open Vercel AI Gateway settings",
       visibleModels: "Visible models",
       visibleModelsPlaceholder: "One model id per line; leave empty to use the featured filter",
       modelNames: "Model display names",
@@ -262,6 +270,14 @@ window.__ModuleLoader__.load({
       defaultAccountTag: "默认",
       cancel: "取消",
       usageAllowanceHint: "Token Pass 每月 $5，包含每月额度，最高可覆盖 $100 的目录价用量（因模型而异；Token Pass Plus 每月 $20，最高 $200）。",
+      cardLoading: "正在检查用量…",
+      cardUnavailable: "用量不可用",
+      cardNotConfigured: "未配置",
+      cardActive: "活跃",
+      cardNoTokenPass: "无 Token Pass",
+      cardRemaining: "剩余",
+      cardFiveHour: "5 小时",
+      cardOpen: "打开 Vercel AI Gateway 设置",
       visibleModels: "可见模型",
       visibleModelsPlaceholder: "每行一个模型 ID；留空则使用精选模型过滤",
       modelNames: "模型显示名称",
@@ -467,6 +483,50 @@ window.__ModuleLoader__.load({
 .vp-windowBar{height:4px;border-radius:999px;background:var(--dsw-alias-bg-module-platform,var(--dsw-alias-bg-layer-1));overflow:hidden}
 .vp-windowFill{height:100%;border-radius:999px;background:var(--dsw-alias-brand-primary,var(--dsw-alias-state-business-primary,#3b82f6));transition:width .24s ease}
 .vp-windowMeta{display:flex;justify-content:space-between;gap:12px;flex-wrap:wrap;color:var(--dsw-alias-label-tertiary);font-size:11px;line-height:16px;font-variant-numeric:tabular-nums}
+/* CommandCode-style compact sidebar usage card. */
+.vp-foot{box-sizing:border-box;flex:0 0 auto;width:100%;min-width:0;margin:0 0 4px;padding:9px 10px;border:1px solid transparent;border-radius:10px;background:0 0;color:var(--dsw-alias-label-secondary);font:inherit;font-size:12px;line-height:16px;text-align:left;cursor:pointer;display:flex;flex-direction:column;gap:7px;transition:background-color 160ms cubic-bezier(.23,1,.32,1),border-color 160ms cubic-bezier(.23,1,.32,1),transform 160ms cubic-bezier(.23,1,.32,1)}
+.vp-foot:active{transform:scale(.985)}
+.vp-foot:focus-visible{outline:2px solid var(--dsw-alias-brand-primary,var(--dsw-alias-state-business-primary));outline-offset:1px}
+.vp-footCaution{background:color-mix(in srgb,var(--dsw-alias-state-warn-primary,#d97706) 6%,transparent);border-color:color-mix(in srgb,var(--dsw-alias-state-warn-primary,#d97706) 24%,transparent)}
+.vp-footError{background:color-mix(in srgb,var(--dsw-alias-state-error-primary) 7%,transparent);border-color:color-mix(in srgb,var(--dsw-alias-state-error-primary) 24%,transparent)}
+.vp-footUnconfigured{border-style:dashed;border-color:var(--dsw-alias-border-l2)}
+.vp-footTop{display:flex;align-items:center;gap:5px;min-width:0}
+.vp-footRing{flex:none;color:var(--dsw-alias-brand-primary,var(--dsw-alias-state-business-primary))}
+.vp-footName{flex:0 1 auto;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;color:var(--dsw-alias-label-primary);font-size:12px;font-weight:600;line-height:16px;letter-spacing:-.01em}
+.vp-footPlan{flex:none;white-space:nowrap;background:var(--dsw-alias-interactive-bg-hover,var(--dsw-alias-bg-layer-2));color:var(--dsw-alias-label-primary);border-radius:999px;padding:0 5px;font-size:10px;font-weight:600;line-height:15px}
+.vp-footSpacer{flex:1;min-width:4px}
+.vp-footStatus{flex:none;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;color:var(--dsw-alias-label-tertiary);font-size:10.5px;font-weight:600;line-height:16px}
+.vp-footStatusError{color:var(--dsw-alias-state-error-primary)}
+.vp-footRate{flex:none;display:inline-flex;align-items:center;gap:4px;white-space:nowrap;color:var(--dsw-alias-state-success-primary,#16a34a);font-size:10.5px;font-weight:600;line-height:16px}
+.vp-footRateDot{flex:none;width:5px;height:5px;border-radius:50%;background:currentColor;display:inline-block}
+.vp-footHero{display:flex;align-items:baseline;justify-content:space-between;gap:6px;min-width:0;font-variant-numeric:tabular-nums}
+.vp-footHeroMain{display:inline-flex;align-items:baseline;gap:5px;min-width:0}
+.vp-footHeroCost{color:var(--dsw-alias-label-primary);font-size:17px;font-weight:600;line-height:20px;letter-spacing:-.025em}
+.vp-footHeroCostMuted{color:var(--dsw-alias-label-tertiary)}
+.vp-footHeroTag{color:var(--dsw-alias-label-tertiary);font-size:11px;line-height:15px;white-space:nowrap}
+.vp-footHeroToday{display:inline-flex;align-items:baseline;gap:4px;min-width:0;flex:none}
+.vp-footHeroTodayCost{color:var(--dsw-alias-label-secondary);font-size:13px;font-weight:600;line-height:16px;font-variant-numeric:tabular-nums}
+.vp-footGrid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px 10px;min-width:0}
+.vp-footCell{display:flex;flex-direction:column;gap:3px;min-width:0}
+.vp-footCellSpan{grid-column:1/-1}
+.vp-footHead{display:flex;align-items:baseline;gap:4px;min-width:0;font-variant-numeric:tabular-nums}
+.vp-footLabel{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;color:var(--dsw-alias-label-tertiary);font-size:10.5px;line-height:13px}
+.vp-footPct{flex:none;color:var(--dsw-alias-label-primary);text-align:right;font-size:10.5px;font-weight:600;line-height:13px;font-variant-numeric:tabular-nums}
+.vp-footPctCaution{color:var(--dsw-alias-state-warn-primary,#d97706)}
+.vp-footBar{display:block;height:3.5px;border-radius:999px;background:var(--dsw-alias-interactive-bg-hover,var(--dsw-alias-bg-layer-2));overflow:hidden}
+.vp-footFill{display:block;width:100%;height:100%;border-radius:999px;background:var(--dsw-alias-brand-primary,var(--dsw-alias-state-business-primary));transform-origin:left center;transition:transform 220ms cubic-bezier(.23,1,.32,1)}
+.vp-footFillCaution{background:var(--dsw-alias-state-warn-primary,#d97706)}
+.vp-footRail{box-sizing:border-box;position:relative;flex:none;display:inline-flex;align-items:center;justify-content:center;width:34px;height:34px;padding:0;border:1px solid transparent;border-radius:10px;background:0 0;color:var(--dsw-alias-label-primary);font:inherit;cursor:pointer}
+.vp-footRailGlyph{display:inline-flex;align-items:center;justify-content:center;width:24px;height:24px;border-radius:50%;background:var(--dsw-alias-bg-module-platform,var(--dsw-alias-bg-layer-2));color:var(--dsw-alias-brand-primary,var(--dsw-alias-state-business-primary));font-size:11px;font-weight:700}
+.vp-footRailDot{position:absolute;right:4px;bottom:4px;width:6px;height:6px;border-radius:50%;border:1.5px solid var(--dsw-specific-sidebar-fill,var(--dsw-alias-bg-base));background:var(--dsw-alias-state-warn-primary,#d97706)}
+@media (hover:hover) and (pointer:fine){
+  .vp-foot:hover{color:var(--dsw-alias-label-primary);background:var(--dsw-alias-interactive-bg-hover,var(--dsw-alias-bg-layer-2));border-color:var(--dsw-alias-border-l2)}
+  .vp-footRail:hover{background:var(--dsw-alias-interactive-bg-hover,var(--dsw-alias-bg-layer-2));border-color:var(--dsw-alias-border-l2)}
+}
+@media (prefers-reduced-motion:reduce){
+  .vp-foot,.vp-footFill{transition:none}
+  .vp-foot:active{transform:none}
+}
 .vp-saveFooter{position:sticky;bottom:-24px;z-index:2;display:flex;align-items:center;justify-content:space-between;gap:12px;padding:12px 0 8px;border-top:.5px solid var(--dsw-alias-border-l2);background:var(--dsw-alias-bg-layer-2,var(--dsw-alias-bg-layer-1))}
 .vp-saveStatus{display:inline-flex;align-items:center;gap:8px;min-width:0}
 .vp-saveText{margin:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;color:var(--dsw-alias-label-secondary);font-size:12px;line-height:18px}
@@ -726,6 +786,84 @@ window.__ModuleLoader__.load({
         }
       } catch {
         // A browser with blocked storage still gets in-memory folding.
+      }
+    }
+    const LOCAL_CACHE_KEY = "dsh-vercel-token-pass/cache-v1";
+    function sanitizeCachedConfig(value) {
+      const out = { ...record(value) };
+      delete out.apiKey;
+      if (Array.isArray(out.accounts)) {
+        out.accounts = out.accounts.map((account) => {
+          const copy = { ...record(account) };
+          delete copy.apiKey;
+          return copy;
+        });
+      }
+      return out;
+    }
+    function cacheableState(state) {
+      if (!state || typeof state !== "object" || !Array.isArray(state.accounts)) return undefined;
+      return {
+        writable: state.writable === true,
+        value: sanitizeCachedConfig(state.value),
+        base: sanitizeCachedConfig(state.base),
+        user: sanitizeCachedConfig(state.user),
+        defaultRef: typeof state.defaultRef === "string" ? state.defaultRef : DEFAULT_REF,
+        activeAccount: typeof state.activeAccount === "string" ? state.activeAccount : "",
+        accounts: state.accounts.map((account) => ({
+          key: typeof account?.key === "string" ? account.key : "",
+          index: Number.isInteger(account?.index) ? account.index : -1,
+          id: typeof account?.id === "string" ? account.id : "",
+          label: typeof account?.label === "string" ? account.label : "",
+          ref: typeof account?.ref === "string" ? account.ref : "",
+          literal: account?.literal === true,
+          configured: account?.configured === true,
+          writable: account?.writable !== false,
+          source: typeof account?.source === "string" ? account.source : "",
+        })).filter((account) => account.id !== ""),
+        canRewriteAccounts: state.canRewriteAccounts !== false,
+      };
+    }
+    function readSettingsCache() {
+      try {
+        if (typeof window === "undefined" || !window.localStorage) return {};
+        const raw = window.localStorage.getItem(LOCAL_CACHE_KEY);
+        if (!raw) return {};
+        const parsed = JSON.parse(raw);
+        if (parsed === null || typeof parsed !== "object" || Array.isArray(parsed)) return {};
+        const cache = {};
+        const state = cacheableState(parsed.state);
+        if (state !== undefined) cache.state = state;
+        if (parsed.credits?.status === "ready" && parsed.credits.report && typeof parsed.credits.report === "object"
+          && Array.isArray(parsed.credits.report.accounts)) {
+          cache.credits = { status: "ready", report: parsed.credits.report };
+        }
+        if (parsed.prices?.status === "ready" && parsed.prices.report && typeof parsed.prices.report === "object"
+          && Array.isArray(parsed.prices.report.models)) {
+          cache.prices = { status: "ready", report: parsed.prices.report };
+        }
+        return cache;
+      } catch {
+        return {};
+      }
+    }
+    function writeSettingsCache(patch) {
+      try {
+        if (typeof window === "undefined" || !window.localStorage) return;
+        const current = readSettingsCache();
+        const next = { ...current, ...patch, savedAt: Date.now() };
+        window.localStorage.setItem(LOCAL_CACHE_KEY, JSON.stringify(next));
+      } catch {
+        // Caching is an optimization; private mode or a full quota still works.
+      }
+    }
+    function publishCredits(report) {
+      try {
+        if (typeof window === "undefined" || typeof window.dispatchEvent !== "function"
+          || typeof CustomEvent !== "function") return;
+        window.dispatchEvent(new CustomEvent("dsh-vercel-usage", { detail: { report } }));
+      } catch {
+        // The card polls on its own when an in-page update cannot be broadcast.
       }
     }
     function rawAccounts(value) {
@@ -1126,11 +1264,168 @@ window.__ModuleLoader__.load({
               `${t("modelInvert")} (${visibleIds.length})`)) : null) : null);
     }
 
+    function VercelSidebarCard(props) {
+      const { t, api, openSettings } = props;
+      const [report, setReport] = useState(() => readSettingsCache().credits?.report ?? null);
+      const [status, setStatus] = useState(report ? "ready" : "loading");
+      const [loadError, setLoadError] = useState("");
+      const alive = useRef(true);
+
+      const refresh = useCallback(async () => {
+        try {
+          const usage = await api.fetchCredits();
+          if (!alive.current) return;
+          if (usage?.ok) {
+            const nextCredits = { status: "ready", report: usage.value };
+            setReport(usage.value);
+            setLoadError("");
+            setStatus("ready");
+            writeSettingsCache({ credits: nextCredits });
+          } else {
+            setLoadError(usage?.error?.message || t("usageUnavailable"));
+            setStatus((current) => (current === "ready" ? current : "error"));
+          }
+        } catch (caught) {
+          if (!alive.current) return;
+          setLoadError(errorText(caught));
+          setStatus((current) => (current === "ready" ? current : "error"));
+        }
+      }, [api, t]);
+
+      useEffect(() => {
+        alive.current = true;
+        void refresh();
+        let timer;
+        let onUsage;
+        if (typeof window !== "undefined" && typeof window.addEventListener === "function") {
+          onUsage = (event) => {
+            const next = event?.detail?.report;
+            if (next && Array.isArray(next.accounts)) {
+              setReport(next);
+              setLoadError("");
+              setStatus("ready");
+            }
+          };
+          window.addEventListener("dsh-vercel-usage", onUsage);
+        }
+        if (typeof setInterval === "function" && typeof document !== "undefined") {
+          timer = setInterval(() => {
+            if (document.visibilityState !== "hidden") void refresh();
+          }, 300000);
+        }
+        return () => {
+          alive.current = false;
+          if (timer !== undefined) clearInterval(timer);
+          if (onUsage && typeof window !== "undefined" && typeof window.removeEventListener === "function") {
+            window.removeEventListener("dsh-vercel-usage", onUsage);
+          }
+        };
+        // One fetch on mount, then a quiet five-minute refresh while the page is visible.
+        // eslint-disable-next-line react-hooks/exhaustive-deps
+      }, []);
+
+      const accounts = Array.isArray(report?.accounts) ? report.accounts : [];
+      const account = accounts.find((entry) => entry.configured && entry.credits && !entry.error)
+        ?? accounts.find((entry) => entry.credits)
+        ?? accounts.find((entry) => entry.configured)
+        ?? accounts[0];
+      const value = account?.credits;
+      const hasPass = value?.tokenPass !== null && value?.tokenPass !== undefined;
+      const quotaWindow = hasPass ? value.tokenPass.window : null;
+      let ratio = null;
+      if (quotaWindow !== null && quotaWindow !== undefined) {
+        const used = Number(quotaWindow.used);
+        const limit = Number(quotaWindow.limit);
+        if (Number.isFinite(used) && Number.isFinite(limit) && limit > 0) {
+          ratio = Math.min(1, Math.max(0, used / limit));
+        }
+      }
+      const percent = ratio === null ? null : Math.round(ratio * 100);
+      const ringPercent = ratio ?? 0;
+      const configured = account?.configured === true;
+      const unavailable = !value && (loadError !== "" || account?.error !== undefined || status === "error");
+      const statusLabel = status === "loading"
+        ? t("cardLoading")
+        : !configured
+          ? t("cardNotConfigured")
+          : unavailable
+            ? t("cardUnavailable")
+            : hasPass
+              ? null
+              : t("cardNoTokenPass");
+      const cardClass = ["vp-foot", unavailable || (status === "error" && !report) ? "vp-footError" : "",
+        !configured && status !== "loading" ? "vp-footUnconfigured" : "",
+        percent !== null && percent >= 80 && !unavailable ? "vp-footCaution" : ""].filter(Boolean).join(" ");
+      const ariaLabel = `${t("nav")}${account?.label ? ` · ${account.label}` : ""} — ${statusLabel ?? t("cardActive")} — ${t("cardOpen")}`;
+      const open = () => {
+        if (typeof openSettings === "function") openSettings();
+      };
+
+      if (props.wide === false) {
+        return h("button", {
+          type: "button", className: "vp-footRail", "aria-label": ariaLabel, title: ariaLabel,
+          onClick: open,
+        },
+          h("span", { className: "vp-footRailGlyph", "aria-hidden": "true" }, "V"),
+          percent !== null && percent >= 80 ? h("span", { className: "vp-footRailDot", "aria-hidden": "true" }) : null);
+      }
+
+      const mainValue = hasPass ? value.tokenPass.remaining : value?.balance;
+      const mainTag = hasPass ? t("cardRemaining") : t("gatewayBalance");
+      const mainMuted = mainValue === null || mainValue === undefined || mainValue === "";
+      const secondValue = hasPass ? value.balance : null;
+      const ring = h("svg", {
+        className: "vp-footRing", width: 15, height: 15, viewBox: "0 0 20 20", fill: "none", "aria-hidden": "true",
+      },
+        h("circle", { cx: 10, cy: 10, r: 7, stroke: "var(--dsw-alias-border-l3)", strokeWidth: 2 }),
+        h("circle", {
+          cx: 10, cy: 10, r: 7, stroke: "currentColor", strokeWidth: 2, strokeLinecap: "round",
+          strokeDasharray: `${ringPercent * 43.98} 43.98`, transform: "rotate(-90 10 10)",
+        }));
+
+      return h("button", {
+        type: "button", className: cardClass, "aria-label": ariaLabel, title: loadError || account?.error || undefined,
+        "aria-busy": status === "loading" ? "true" : undefined, onClick: open,
+      },
+        h("span", { className: "vp-footTop" },
+          ring,
+          h("span", { className: "vp-footName" }, t("nav")),
+          hasPass ? h("span", { className: "vp-footPlan" }, t("tokenPassTag")) : null,
+          h("span", { className: "vp-footSpacer" }),
+          statusLabel === null
+            ? h("span", { className: "vp-footRate" }, h("span", { className: "vp-footRateDot", "aria-hidden": "true" }), h("span", null, t("cardActive")))
+            : h("span", { className: `vp-footStatus${unavailable || (status === "error" && !report) ? " vp-footStatusError" : ""}` }, statusLabel)),
+        value !== undefined && value !== null
+          ? h("span", { className: "vp-footHero" },
+              h("span", { className: "vp-footHeroMain" },
+                h("span", { className: `vp-footHeroCost${mainMuted ? " vp-footHeroCostMuted" : ""}` }, formatAmount(mainValue)),
+                h("span", { className: "vp-footHeroTag" }, mainTag)),
+              secondValue !== null && secondValue !== undefined
+                ? h("span", { className: "vp-footHeroToday" },
+                    h("span", { className: "vp-footHeroTodayCost" }, formatAmount(secondValue)),
+                    h("span", { className: "vp-footHeroTag" }, t("gatewayBalance")))
+                : null)
+          : null,
+        quotaWindow !== null && quotaWindow !== undefined
+          ? h("span", { className: "vp-footGrid" },
+              h("span", { className: "vp-footCell vp-footCellSpan" },
+                h("span", { className: "vp-footHead" },
+                  h("span", { className: "vp-footLabel" }, t("cardFiveHour")),
+                  h("span", { className: `vp-footPct${percent !== null && percent >= 80 ? " vp-footPctCaution" : ""}` }, percent === null ? "—" : `${percent}%`)),
+                h("span", { className: "vp-footBar" },
+                  h("span", {
+                    className: `vp-footFill${percent !== null && percent >= 80 ? " vp-footFillCaution" : ""}`,
+                    style: { transform: `scaleX(${ratio ?? 0})` },
+                  }))))
+          : null);
+    }
+
     function VercelSettingsPage(props) {
       const t = props.t;
       const api = props.api;
-      const [state, setState] = useState(null);
-      const [loading, setLoading] = useState(true);
+      const [cache] = useState(readSettingsCache);
+      const [state, setState] = useState(cache.state ?? null);
+      const [loading, setLoading] = useState(cache.state === undefined);
       const [busy, setBusy] = useState(false);
       const [error, setError] = useState("");
       const [notice, setNotice] = useState("");
@@ -1139,8 +1434,8 @@ window.__ModuleLoader__.load({
       const [addLabel, setAddLabel] = useState("");
       const [addKey, setAddKey] = useState("");
       const [adding, setAdding] = useState(false);
-      const [credits, setCredits] = useState({ status: "idle" });
-      const [prices, setPrices] = useState({ status: "idle" });
+      const [credits, setCredits] = useState(cache.credits ?? { status: "idle" });
+      const [prices, setPrices] = useState(cache.prices ?? { status: "idle" });
       const [fieldDrafts, setFieldDrafts] = useState({});
       const [foldState, setFoldState] = useState(readFoldState);
       const alive = useRef(true);
@@ -1150,6 +1445,7 @@ window.__ModuleLoader__.load({
           const next = await api.load();
           if (!alive.current) return;
           setState(next);
+          writeSettingsCache({ state: cacheableState(next) });
           setError("");
           setCredits((current) => ({ ...current, status: "loading" }));
           setPrices((current) => ({ ...current, status: "loading" }));
@@ -1161,10 +1457,21 @@ window.__ModuleLoader__.load({
                 : Promise.resolve({ ok: false, error: { message: t("pricesUnavailable") } }),
             ]);
             if (!alive.current) return;
-            if (usage?.ok) setCredits({ status: "ready", report: usage.value });
-            else setCredits({ status: "error", error: usage?.error?.message || t("usageUnavailable") });
-            if (priceResult?.ok) setPrices({ status: "ready", report: priceResult.value });
-            else setPrices({ status: "error", error: priceResult?.error?.message || t("pricesUnavailable") });
+            if (usage?.ok) {
+              const nextCredits = { status: "ready", report: usage.value };
+              setCredits(nextCredits);
+              writeSettingsCache({ credits: nextCredits });
+              publishCredits(usage.value);
+            } else {
+              setCredits({ status: "error", error: usage?.error?.message || t("usageUnavailable") });
+            }
+            if (priceResult?.ok) {
+              const nextPrices = { status: "ready", report: priceResult.value };
+              setPrices(nextPrices);
+              writeSettingsCache({ prices: nextPrices });
+            } else {
+              setPrices({ status: "error", error: priceResult?.error?.message || t("pricesUnavailable") });
+            }
           } catch (caught) {
             if (alive.current) {
               setCredits({ status: "error", error: errorText(caught) });
@@ -1206,6 +1513,11 @@ window.__ModuleLoader__.load({
       if (loading && state === null) {
         return h("section", { className: "vp-settings", "aria-label": t("title") },
           h("style", null, CSS),
+          h("div", { className: "vp-header" },
+            h("div", { className: "vp-titleRow" },
+              h("h2", { className: "vp-title" }, t("title")),
+              h("span", { className: "vp-versionTag" }, `v${PLUGIN_VERSION}`))),
+          h("p", { className: "vp-intro" }, t("intro")),
           h("p", { className: "vp-hint" }, t("loading")));
       }
 
@@ -1910,6 +2222,13 @@ window.__ModuleLoader__.load({
           () => usageNamespace,
           () => usageMountError,
         );
+        if (readSettingsCache().state === undefined) {
+          void api.load().then((next) => {
+            writeSettingsCache({ state: cacheableState(next) });
+          }).catch(() => {
+            // The settings page reports load failures on demand.
+          });
+        }
         ctx.slots.inject("settings.section", () => ctx.slots.register({
           name: "settings.section",
           id: "vercel",
@@ -1922,6 +2241,35 @@ window.__ModuleLoader__.load({
           name: "settings.section.icon",
           id: "vercel",
         }, VercelNavGlyph));
+        const openVercelSettings = () => {
+          try {
+            const entries = ctx.slots.entries?.("sidebar.settings") ?? [];
+            for (const entry of entries) {
+              const rawStore = entry?.store;
+              const create = (typeof rawStore === "function" ? rawStore() : rawStore)?.create;
+              if (typeof create !== "function") continue;
+              const instance = create();
+              if (typeof instance?.actions?.openSection === "function") {
+                instance.actions.openSection("vercel");
+                return true;
+              }
+            }
+          } catch {
+            // The sidebar card still renders its live figures without navigation.
+          }
+          return false;
+        };
+        try {
+          ctx.slots.inject("sidebar.footer.action", () => ctx.slots.register({
+            name: "sidebar.footer.action",
+            id: "vercel-token-pass",
+            order: 2,
+            locale: "settings.vercel",
+            inject: () => ({ api, openSettings: openVercelSettings }),
+          }, VercelSidebarCard));
+        } catch (error) {
+          console.error("[dsh-vercel-token-pass] could not register the sidebar usage card:", error);
+        }
       });
     }
 

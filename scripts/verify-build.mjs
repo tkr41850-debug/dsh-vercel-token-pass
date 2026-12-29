@@ -31,7 +31,13 @@ assert.equal(commands[0].name, 'vercel')
 // real artifact with a minimal loader/React/remote mock and exercise its
 // account API against an in-memory settings namespace and credential store.
 let clientDefinition
+const localStorageValues = new Map()
 globalThis.window = {
+  localStorage: {
+    getItem(key) { return localStorageValues.has(key) ? localStorageValues.get(key) : null },
+    setItem(key, value) { localStorageValues.set(key, String(value)) },
+    removeItem(key) { localStorageValues.delete(key) },
+  },
   __ModuleLoader__: {
     load(definition) {
       clientDefinition = definition
@@ -297,4 +303,52 @@ assert.match(JSON.stringify(tree), /"role":"progressbar"/)
 assert.match(rendered, /\$12\.34/)
 assert.match(rendered, /\$1\.25 \/ \$4\.00/)
 assert.doesNotMatch(rendered, /settings\.vercel:errorFallback/)
+
+// The last successful snapshot is cached, so a blocked remote describe cannot
+// hold the page behind a loading paragraph: the settings render immediately
+// and refresh in the background.
+const cachedSnapshot = JSON.parse(localStorageValues.get('dsh-vercel-token-pass/cache-v1') ?? '{}')
+assert.ok(cachedSnapshot.state?.accounts?.length > 0)
+assert.ok(cachedSnapshot.credits?.report)
+assert.ok(cachedSnapshot.prices?.report)
+const cachedHarness = createReactHarness()
+const blockedApi = {
+  load: () => new Promise(() => {}),
+  fetchCredits: () => new Promise(() => {}),
+  fetchPrices: () => new Promise(() => {}),
+  saveFields: async () => {},
+}
+const cachedTree = await cachedHarness.render(section.component, {
+  api: blockedApi,
+  t: (key) => `settings.vercel:${key}`,
+})
+const cachedText = textOf(cachedTree)
+assert.match(cachedText, /settings\.vercel:accountsTitle/)
+assert.match(cachedText, /settings\.vercel:customDisplayNames/)
+assert.doesNotMatch(cachedText, /settings\.vercel:loading/)
+
+// The sidebar usage card is a separate slot entry: it mirrors the CommandCode
+// footer card and opens the Vercel settings section on click.
+const sidebarEntry = slots.find((slot) => slot.options.name === 'sidebar.footer.action')
+assert.equal(sidebarEntry?.options.id, 'vercel-token-pass')
+assert.equal(sidebarEntry?.options.order, 2)
+assert.equal(sidebarEntry?.options.locale, 'settings.vercel')
+assert.equal(typeof sidebarEntry?.options.inject, 'function')
+const sidebarHarness = createReactHarness()
+let openedSettings = 0
+const sidebarTree = await sidebarHarness.render(sidebarEntry.component, {
+  ...sidebarEntry.options.inject(),
+  t: (key) => `settings.vercel:${key}`,
+  wide: true,
+  openSettings: () => { openedSettings += 1 },
+})
+const sidebarText = textOf(sidebarTree)
+assert.match(sidebarText, /settings\.vercel:nav/)
+assert.match(sidebarText, /settings\.vercel:tokenPassTag/)
+assert.match(sidebarText, /\$12\.34/)
+assert.match(sidebarText, /\$95\.50/)
+assert.match(sidebarText, /31%/)
+assert.equal(typeof sidebarTree?.props?.onClick, 'function')
+sidebarTree.props.onClick()
+assert.equal(openedSettings, 1)
 console.log('build ok: lib/index.js loads the vercel provider, /vercel command and configurable client settings')
