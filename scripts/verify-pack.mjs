@@ -14,6 +14,7 @@ const required = [
   'icon.svg',
   'lib/index.js',
   'lib/index.d.ts',
+  'lib/client.js',
 ]
 const missing = required.filter((path) => !files.has(path))
 if (missing.length > 0) {

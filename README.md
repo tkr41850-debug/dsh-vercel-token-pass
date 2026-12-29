@@ -2,7 +2,7 @@
 
 A standalone **DeepSeek Harness (DSH)** provider plugin for **[Vercel AI Gateway](https://vercel.com/docs/ai-gateway) / [Token Pass](https://vercel.com/docs/ai-gateway/token-pass)**.
 
-Forked and adapted from [`Mars-Sea/dsh-commandcode-provider`](https://github.com/Mars-Sea/dsh-commandcode-provider) (MIT). The DSH adapter contract, credential handling, model metadata, image transport, error taxonomy and settings plumbing are retained, while Command Code–only features (account pools, browser login, Command Code plan tiers, cost analytics, web-search backend and custom UI) are replaced by Vercel AI Gateway equivalents where they exist. See the [feature audit](docs/FEATURE-AUDIT.md) for the complete mapping.
+Forked and adapted from [`Mars-Sea/dsh-commandcode-provider`](https://github.com/Mars-Sea/dsh-commandcode-provider) (MIT). The DSH adapter contract, credential handling, model metadata, image transport, error taxonomy and settings plumbing are retained, while Command Code–only features (account pools, browser login, Command Code plan tiers, cost analytics and web-search backend) are replaced by Vercel AI Gateway equivalents where they exist. The Settings page keeps the upstream API-key-only account flow; browser sign-in and live quota cards are intentionally not ported. See the [feature audit](docs/FEATURE-AUDIT.md) for the complete mapping.
 
 ## What it provides
 
@@ -10,8 +10,8 @@ Forked and adapted from [`Mars-Sea/dsh-commandcode-provider`](https://github.com
 - Uses Vercel's public `GET /v1/models` catalog for context windows, output limits, input modalities and reasoning effort levels, with an optional disk cache fallback (`modelsCachePath`).
 - **Token Pass featured models only by default**; `visibleModels` selects an explicit picker allowlist and `featuredModelsOnly: false` lists the whole language catalog. Featured models carry a **Token Pass** badge.
 - OpenAI-compatible `POST /v1/chat/completions` streaming with text, reasoning, tool calls, usage and cache accounting; tool parameter schemas are normalized to an object root.
-- Auth from `AI_GATEWAY_API_KEY` (standard or Token Pass-scoped), `VERCEL_OIDC_TOKEN`, or a literal/config `apiKey`; resolved per request.
-- Multiple API keys via `accounts` with reactive rotation on 401/403/429, optional `activeAccount` pinning and per-model `modelAccountRules`.
+- **Settings → Vercel AI Gateway**: add multiple API keys (standard or Token Pass-scoped) in the plugin menu; keys are stored in the local DSH credential store and never shown again, with one default account plus as many additional accounts as you add. Environment variables (`AI_GATEWAY_API_KEY`, `VERCEL_OIDC_TOKEN`) remain optional fallbacks.
+- Reactive key rotation on 401/403/429, optional preferred-account pinning in the menu, and per-model `modelAccountRules` in profile config.
 - Optional AI Gateway provider routing via `providerOrder` / `providerOnly` (`providerOptions.gateway.order` / `.only`).
 - Optional per-request **Zero Data Retention** via `zdr` and per-model `zdrOverrides`, mapped to `providerOptions.gateway.zeroDataRetention`.
 - `/vercel` slash command reports provider details, credential presence, visible models, ZDR state, routing, documented Token Pass limits and the dashboard link.
@@ -53,13 +53,15 @@ Create an AI Gateway API key in the Vercel dashboard under **AI Gateway → API 
   vercel ai-gateway api-keys create --name dsh-token-pass --token-pass
   ```
 
-Save the value as `AI_GATEWAY_API_KEY` in the shell that launches DSH:
+After installing, open **Settings → Vercel AI Gateway** in DSH and paste the key; it is saved in the local DSH credential store. You can add more keys there too.
+
+For headless deployments or environments without the settings UI, you can still provide the key through the launching environment:
 
 ```sh
 export AI_GATEWAY_API_KEY="your-ai-gateway-key"
 ```
 
-Deployments can alternatively provide `VERCEL_OIDC_TOKEN`; this plugin checks `AI_GATEWAY_API_KEY` first and then `VERCEL_OIDC_TOKEN`. Do not commit a literal key to a profile.
+`VERCEL_OIDC_TOKEN` is accepted as an environment fallback. A stored key configured in the plugin menu outranks these environment variables. Do not commit a literal key to a profile.
 
 ### 2. Install the plugin into your DSH profile
 
@@ -75,7 +77,7 @@ You can also install a tagged release tarball from the GitHub Releases page:
 
 ```sh
 dsh plugin --profile web add \
-  https://github.com/tkr41850-debug/dsh-vercel-token-pass/releases/download/v0.3.0/dsh-vercel-token-pass-0.3.0.tgz
+  https://github.com/tkr41850-debug/dsh-vercel-token-pass/releases/download/v0.4.0/dsh-vercel-token-pass-0.4.0.tgz
 ```
 
 For local development, clone this repository and link the checkout:
@@ -102,15 +104,15 @@ Do not add a second row if the bundle is already active.
 
 ### 3. Verify in DSH
 
-Restart the Web/TUI process from the shell that has `AI_GATEWAY_API_KEY` exported (or configured through the DSH credential store under that reference):
+Open **Settings → Vercel AI Gateway** and add your API key (and any additional keys for rotation). Restart the Web/TUI process if you just installed the plugin:
 
 ```sh
 dsh web
 ```
 
-Open **Settings → Models**: an **Vercel AI Gateway** card and provider route `vercel` should appear. The model picker lists the Token Pass featured models by default; pick one such as `deepseek/deepseek-v4.1-flash` or `zai/glm-5.3` and send a short prompt.
+Open **Settings → Models**: a **Vercel AI Gateway** card and provider route `vercel` should appear. The model picker lists the Token Pass featured models by default; pick one such as `deepseek/deepseek-v4.1-flash` or `zai/glm-5.3` and send a short prompt.
 
-If the provider is missing, check the DSH process environment for `AI_GATEWAY_API_KEY`, confirm the plugin is enabled under **Plugins**, and inspect DSH Host logs for `llm-vercel` diagnostics.
+If no key appears configured, re-enter it in **Settings → Vercel AI Gateway** and check the configured badge. If the provider is missing, confirm the plugin is enabled under **Plugins** and inspect DSH Host logs for `llm-vercel` diagnostics.
 
 ### Updating and removing
 
@@ -123,13 +125,13 @@ If the provider is missing, check the DSH process environment for `AI_GATEWAY_AP
 
 ## Configuration
 
-Set the credential in the environment (or through the DSH credential store under the same reference):
+The normal place to configure credentials is **Settings → Vercel AI Gateway**. The page writes keys to the DSH credential store (never to `cordis.patch.yml`) and writes only the account labels and credential references to the profile settings. Existing environment variables continue to work as fallbacks:
 
 ```sh
 export AI_GATEWAY_API_KEY="..."   # standard or Token Pass-scoped AI Gateway key
 ```
 
-`VERCEL_OIDC_TOKEN` is accepted as a fallback. Do not put a literal key in a committed profile; use the credential reference.
+`VERCEL_OIDC_TOKEN` is accepted as a fallback. A stored key configured in the menu outranks the environment. Do not put a literal key in a committed profile; use the credential reference.
 
 Example row (`cordis.patch.yml`):
 
@@ -180,7 +182,7 @@ Example row (`cordis.patch.yml`):
 
 ### Multiple keys and rotation
 
-The default account resolves from `apiKeyEnv` / `AI_GATEWAY_API_KEY` / `VERCEL_OIDC_TOKEN`. Add more keys under `accounts`; they are tried in order after the default. When a key returns `401` (invalid), `403` (quota/allowance), or `429` (rate/quota), the adapter cools that account down and retries the same request with the next usable key. `Retry-After` is honored; fallback cooldowns are 5 minutes for auth, 15 minutes for rate limits, and 1 hour for quota.
+Use **Settings → Vercel AI Gateway** to add keys: the default row stores `apiKeyEnv` (normally `AI_GATEWAY_API_KEY`), and **Add account** allocates a new credential reference (`AI_GATEWAY_API_KEY_2`, `AI_GATEWAY_API_KEY_3`, …) and stores the key in the DSH credential store. The menu also lets you rename, replace or clear keys, remove accounts and choose the preferred account. When a key returns `401` (invalid), `403` (quota/allowance), or `429` (rate/quota), the adapter cools that account down and retries the same request with the next usable key. `Retry-After` is honored; fallback cooldowns are 5 minutes for auth, 15 minutes for rate limits, and 1 hour for quota.
 
 Token Pass key-scope `403`s and ZDR refusals are treated as request-level: the next key is tried, but the scoped key is not cooled down and remains available for featured models. `activeAccount` pins a preferred account but falls back while it is cooling; `modelAccountRules` assigns models to an account while usable. If every account is cooling down, requests fail with the next reset time instead of hammering limited keys. Keys from the same Vercel team share one Token Pass allowance, so rotation adds quota only across different teams/accounts or separate AI Gateway budgets.
 
@@ -194,7 +196,7 @@ npm run build
 npm run test:pack
 ```
 
-Tests cover catalog normalization, caching and fallback, visibility and metadata, request/message conversion, tool-schema normalization, SSE streaming (text, reasoning, tool calls, usage, errors), credential resolution, ZDR behavior, volatile live config, the `/vercel` command and plugin registration.
+Tests cover catalog normalization, caching and fallback, visibility and metadata, request/message conversion, tool-schema normalization, SSE streaming (text, reasoning, tool calls, usage, errors), credential resolution, ZDR behavior, volatile live config, the `/vercel` command and plugin registration; `npm run test:build` also exercises the built client bundle's account API with mock settings and credential remotes.
 
 ## CI/CD
 

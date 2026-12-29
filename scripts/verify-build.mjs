@@ -25,4 +25,126 @@ assert.equal(configured[0].provider, 'vercel')
 assert.equal(adapters[0].adapter.providerInfo('vercel').name, 'Vercel AI Gateway')
 assert.equal(commands.length, 1)
 assert.equal(commands[0].name, 'vercel')
-console.log('build ok: lib/index.js loads, registers the vercel provider and /vercel command')
+
+// Client bundle: DSH loads it through the browser module loader. Evaluate the
+// real artifact with a minimal loader/React/remote mock and exercise its
+// account API against an in-memory settings namespace and credential store.
+let clientDefinition
+globalThis.window = {
+  __ModuleLoader__: {
+    load(definition) {
+      clientDefinition = definition
+    },
+  },
+}
+await import('../lib/client.js')
+assert.equal(clientDefinition?.id, 'dsh-vercel-token-pass')
+const reactMock = {
+  createElement: () => null,
+  useState: () => [undefined, () => {}],
+  useEffect: () => {},
+  useRef: () => ({ current: undefined }),
+  useCallback: (fn) => fn,
+}
+const clientMod = clientDefinition.factory((name) => {
+  if (name === 'react') return reactMock
+  throw new Error(`unexpected client import: ${name}`)
+})
+assert.deepEqual(clientMod.inject, ['slots', 'locale', 'remote'])
+
+let namespace = {
+  ns: 'llm-vercel',
+  value: { apiKeyEnv: 'AI_GATEWAY_API_KEY' },
+  base: { apiKeyEnv: 'AI_GATEWAY_API_KEY' },
+  user: {},
+  revision: 1,
+  secrets: [],
+}
+const stored = new Map()
+const mutations = []
+function applyOps(ops) {
+  for (const op of ops) {
+    mutations.push(op)
+    if (op.op === 'set' && op.path.length === 1) {
+      namespace.user = { ...namespace.user, [op.path[0]]: structuredClone(op.value) }
+    } else if (op.op === 'unset' && op.path.length === 1) {
+      const { [op.path[0]]: _removed, ...rest } = namespace.user
+      namespace.user = rest
+    } else if (op.path[0] === 'accounts') {
+      const accounts = [...(namespace.user.accounts ?? namespace.value.accounts ?? [])]
+      if (op.op === 'set' && op.path.length === 2) accounts[Number(op.path[1])] = structuredClone(op.value)
+      else if (op.op === 'set' && op.path.length === 3 && op.path[2] === 'label') accounts[Number(op.path[1])] = { ...accounts[Number(op.path[1])], label: op.value }
+      else if (op.op === 'unset') accounts.splice(Number(op.path[1]), 1)
+      namespace.user = { ...namespace.user, accounts }
+    }
+  }
+  namespace.value = { ...namespace.base, ...namespace.user }
+  namespace.revision += 1
+}
+const settingsRemote = {
+  async describe() {
+    return { ok: true, value: { writable: true, namespaces: [structuredClone(namespace)] } }
+  },
+  async mutate(ns, ops, revision) {
+    assert.equal(ns, 'llm-vercel')
+    assert.equal(revision, namespace.revision)
+    applyOps(ops)
+    return { ok: true, value: structuredClone(namespace) }
+  },
+}
+const credentialsRemote = {
+  async describe(refs) {
+    return {
+      ok: true,
+      value: Object.fromEntries(refs.map((ref) => [ref, { configured: stored.has(ref), writable: true, ...(stored.has(ref) ? { source: 'file' } : {}) }])),
+    }
+  },
+  async set(ref, value) {
+    stored.set(ref, value)
+    return { ok: true }
+  },
+  async unset(ref) {
+    stored.delete(ref)
+    return { ok: true }
+  },
+}
+const slots = []
+const locales = []
+const clientCtx = {
+  effect(fn) { fn(); return () => {} },
+  locale: {
+    register(ns, dictionaries) { locales.push({ ns, dictionaries }); return () => {} },
+    bind(ns) { return (key) => `${ns}:${key}` },
+  },
+  inject(deps, callback) {
+    if (deps.includes('remote.settings') && deps.includes('remote.credentials')) {
+      callback({ remote: { settings: settingsRemote, credentials: credentialsRemote } })
+    }
+  },
+  slots: {
+    inject(_name, callback) { callback(); return () => {} },
+    register(options, component) { slots.push({ options, component }); return () => {} },
+  },
+}
+clientMod.apply(clientCtx)
+assert.equal(locales[0]?.ns, 'settings.vercel')
+assert.ok(locales[0]?.dictionaries.en && locales[0]?.dictionaries.zh)
+const section = slots.find((slot) => slot.options.name === 'settings.section')
+assert.equal(section?.options.id, 'vercel')
+const clientApi = section.options.inject().api
+const initial = await clientApi.load()
+assert.deepEqual(initial.accounts.map((account) => [account.id, account.configured]), [['default', false]])
+await clientApi.saveKey('AI_GATEWAY_API_KEY', 'key-one')
+assert.equal(stored.get('AI_GATEWAY_API_KEY'), 'key-one')
+await clientApi.addAccount('Team B', 'key-two')
+const added = await clientApi.load()
+assert.deepEqual(added.accounts.map((account) => account.id), ['default', 'AI_GATEWAY_API_KEY_2'])
+assert.equal(stored.get('AI_GATEWAY_API_KEY_2'), 'key-two')
+await clientApi.renameAccount(0, 'Team B renamed')
+await clientApi.setActiveAccount('AI_GATEWAY_API_KEY_2')
+await clientApi.removeAccount(0, 'AI_GATEWAY_API_KEY_2', 'Team B renamed')
+const final = await clientApi.load()
+assert.deepEqual(final.accounts.map((account) => account.id), ['default'])
+assert.equal(stored.has('AI_GATEWAY_API_KEY_2'), false)
+assert.ok(mutations.some((op) => op.path[0] === 'accounts'))
+console.log('build ok: lib/index.js loads the vercel provider, /vercel command and configurable client settings')

@@ -51,7 +51,7 @@ export function commandDefinition(deps: VercelCommandDeps): CommandDefinition {
           DISPLAY_NAME,
           `Provider route: ${PROVIDER}`,
           `API base: ${config.apiBase}`,
-          `Credential: ${credential} (${configuredAccounts}/${config.accounts.length} accounts configured; reference ${config.apiKeyEnv}; fallback VERCEL_OIDC_TOKEN)`,
+          `Credential: ${credential} (${configuredAccounts}/${config.accounts.length} accounts configured; reference ${config.apiKeyEnv}; configure keys in Settings → Vercel AI Gateway, with VERCEL_OIDC_TOKEN as the environment fallback)`,
           `Accounts: ${accountStatuses.length}${config.activeAccount === undefined ? ' (automatic rotation)' : ` (preferred ${config.activeAccount})`}${accountLine === '' ? '' : `: ${accountLine}`}`,
           `Model account rules: ${config.modelAccountRules.length}`,
           `Models: ${modelCount === undefined ? 'unavailable' : `${modelCount} visible`} (${config.visibleModels.length > 0 ? `${config.visibleModels.length} explicit visibleModels` : config.featuredModelsOnly ? 'Token Pass featured only' : 'full language catalog'})`,

@@ -1,6 +1,6 @@
 {
   "name": "dsh-vercel-token-pass",
-  "version": "0.3.0",
+  "version": "0.4.0",
   "description": "DeepSeek Harness LLM provider plugin for Vercel AI Gateway and Token Pass (adapted from Mars-Sea/dsh-commandcode-provider, MIT).",
   "icon": "./icon.svg",
   "type": "module",
@@ -11,6 +11,9 @@
       "types": "./lib/index.d.ts",
       "default": "./lib/index.js"
     },
+    "./client": {
+      "default": "./lib/client.js"
+    },
     "./locale/*.json": "./locale/*.json",
     "./icon": "./icon.svg",
     "./package.json": "./package.json"
@@ -18,6 +21,14 @@
   "dsh": {
     "bundle": {
       "patch": "./cordis.patch.yml"
+    },
+    "client": {
+      "platform": "web",
+      "inject": [
+        "@deepseek-ai/dsh-client-locale",
+        "@deepseek-ai/dsh-client-ui-settings",
+        "@deepseek-ai/dsh-api-remotes"
+      ]
     },
     "compatibility": {
       "dshReleases": {
@@ -40,7 +51,7 @@
     "docs"
   ],
   "scripts": {
-    "build": "tsdown",
+    "build": "tsdown && node scripts/build-client.mjs",
     "typecheck": "tsc --noEmit",
     "test": "node --import tsx --test tests/*.test.ts",
     "test:pack": "node scripts/verify-pack.mjs",

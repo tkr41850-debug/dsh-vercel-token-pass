@@ -36,11 +36,12 @@ Status legend:
 | --- | --- | --- | --- |
 | 14 | Credential reference (`apiKeyEnv`), DSH credential store, launching environment, literal `apiKey` | Adapted | Resolved per request; order is literal `apiKey`, configured reference, `AI_GATEWAY_API_KEY`, then `VERCEL_OIDC_TOKEN`. |
 | 15 | Official CLI auth file fallback (`~/.commandcode/auth.json`) | Not adapted | Vercel AI Gateway keys are independent of the Vercel CLI login session; no equivalent file is read automatically. Use an API key, OIDC token, or secret literal. |
-| 16 | Browser OAuth sign-in and account enrollment | Not applicable | Vercel keys are created in the dashboard or with `vercel token-pass` / `vercel ai-gateway api-keys create`; there is no equivalent loopback sign-in endpoint. |
+| 16 | Browser OAuth sign-in and account enrollment | Not supported | Vercel keys are created in the dashboard or with `vercel token-pass` / `vercel ai-gateway api-keys create`; the plugin Settings page offers API-key entry only, with no sign-in mode. |
 | 17 | Multi-account rotation, pinning, per-model account rules | Adapted | `accounts` adds credentials after the default account; `activeAccount` pins a preferred account (requests fall back while it cools down); `modelAccountRules` routes models to an account while usable. Rotation is reactive on 401/403/429 with per-account cooldowns. Keys may belong to different teams/accounts; keys on the same team still share one Token Pass allowance. |
 | 18 | Account status, quota reports (`/alpha/whoami`, `/alpha/usage/summary`, `/alpha/billing/credits`) | Dashboard / external | Vercel's **Token Pass** tab exposes monthly allowance, 5-hour window usage and UTC reset times. No documented public API exists for reading Token Pass plan usage. |
 | 19 | API key validation / account onboarding flows | Partial | Missing credentials and HTTP 401 are classified as DSH credential/auth errors; provider-side key creation remains in Vercel's dashboard/CLI. |
 | 20 | Multiple credential formats and rotation-safe request retry | Adapted | Each account resolves its own literal key or credential reference; the adapter retries the same request on the next usable account after a credential/rate/quota rejection and reports all-cooling-down with the next reset. Explicit accounts do not inherit the default env fallbacks. |
+| 20a | Web settings page for API keys and accounts | Adapted (API-key mode) | `Settings → Vercel AI Gateway` manages a default key and additional accounts through the DSH credential store and settings namespace `llm-vercel`; it supports add, rename, replace, clear, remove and preferred-account selection. Upstream's sign-in, quota cards and model-tier editors are not ported. |
 
 ## Plan, usage and ZDR details
 
