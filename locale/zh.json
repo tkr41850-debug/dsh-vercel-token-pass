@@ -1,0 +1,6 @@
+{
+  "meta": {
+    "name": "Vercel AI Gateway (Token Pass)",
+    "description": "通过 `vercel` 提供方路由使用 Vercel AI Gateway Token Pass 精选模型。"
+  }
+}

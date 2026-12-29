@@ -1,0 +1,95 @@
+{
+  "name": "dsh-vercel-token-pass",
+  "version": "0.1.0",
+  "description": "DeepSeek Harness LLM provider plugin for Vercel AI Gateway and Token Pass (adapted from Mars-Sea/dsh-commandcode-provider, MIT).",
+  "icon": "./icon.svg",
+  "type": "module",
+  "main": "./lib/index.js",
+  "types": "./lib/index.d.ts",
+  "exports": {
+    ".": {
+      "types": "./lib/index.d.ts",
+      "default": "./lib/index.js"
+    },
+    "./locale/*.json": "./locale/*.json",
+    "./icon": "./icon.svg",
+    "./package.json": "./package.json"
+  },
+  "dsh": {
+    "bundle": {
+      "patch": "./cordis.patch.yml"
+    },
+    "compatibility": {
+      "dshReleases": {
+        "0.3.0-rc.4": "compatible",
+        "0.3.0-rc.5": "compatible",
+        "0.4.0-rc.1": "compatible"
+      },
+      "dsh": ">=0.3.0-rc.1 <0.3.1-0 || >=0.4.0-alpha.1 <0.4.1-0"
+    }
+  },
+  "files": [
+    "lib",
+    "!lib/**/*.map",
+    "icon.svg",
+    "locale",
+    "cordis.patch.yml",
+    "README.md",
+    "LICENSE",
+    "NOTICE"
+  ],
+  "scripts": {
+    "build": "tsdown",
+    "prepare": "tsdown",
+    "typecheck": "tsc --noEmit",
+    "test": "node --import tsx --test tests/*.test.ts",
+    "test:pack": "node scripts/verify-pack.mjs",
+    "test:build": "node scripts/verify-build.mjs"
+  },
+  "engines": {
+    "node": ">=24.9",
+    "dsh": ">=0.3.0-rc.1 <0.3.1-0 || >=0.4.0-alpha.1 <0.4.1-0"
+  },
+  "publishConfig": {
+    "access": "public"
+  },
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/tkr41850-debug/dsh-vercel-token-pass.git"
+  },
+  "homepage": "https://github.com/tkr41850-debug/dsh-vercel-token-pass#readme",
+  "bugs": {
+    "url": "https://github.com/tkr41850-debug/dsh-vercel-token-pass/issues"
+  },
+  "keywords": [
+    "deepseek-harness",
+    "dsh",
+    "vercel",
+    "ai-gateway",
+    "token-pass",
+    "llm",
+    "adapter",
+    "provider",
+    "plugin",
+    "bundle"
+  ],
+  "license": "MIT",
+  "peerDependencies": {
+    "@deepseek-ai/cordis": "4.2.0-alpha.4 || ~4.2.0 || 4.2.2-alpha.3 || 4.2.2-alpha.4 || ~4.3.0",
+    "@deepseek-ai/dsh-attachment": "0.3.0-rc.4 || 0.4.0-rc.1",
+    "@deepseek-ai/dsh-credentials": "0.3.0-rc.4 || 0.4.0-rc.1",
+    "@deepseek-ai/dsh-llm": "0.3.0-rc.4 || 0.4.0-rc.1",
+    "@deepseek-ai/schemastery": "3.20.0-alpha.4 || ~3.20.0 || 3.20.2-alpha.3 || 3.20.2-alpha.4 || ~3.21.0"
+  },
+  "devDependencies": {
+    "@deepseek-ai/cordis": "~4.2.1",
+    "@deepseek-ai/dsh-attachment": "0.3.0-rc.4",
+    "@deepseek-ai/dsh-credentials": "0.3.0-rc.4",
+    "@deepseek-ai/dsh-llm": "0.3.0-rc.4",
+    "@deepseek-ai/schemastery": "~3.20.1",
+    "@types/node": "^22.0.0",
+    "tsdown": "^0.22.2",
+    "tsx": "^4.23.12",
+    "typescript": "^6.0.3"
+  }
+}

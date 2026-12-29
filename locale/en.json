@@ -1,0 +1,6 @@
+{
+  "meta": {
+    "name": "Vercel AI Gateway (Token Pass)",
+    "description": "Use Vercel AI Gateway Token Pass featured models through the `vercel` provider route."
+  }
+}

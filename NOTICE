@@ -1,0 +1,14 @@
+dsh-vercel-token-pass
+Copyright (c) 2026 tkr41850-debug
+Adapted from dsh-commandcode-provider (Copyright (c) 2026 Mars-Sea),
+licensed under the MIT License.
+
+The upstream project incorporates portions ported from
+pi-commandcode-provider (Copyright (c) 2025 Pat Woz), also under the MIT
+License. This fork replaces the Command Code backend with Vercel AI Gateway
+and Token Pass support.
+
+Vercel, Vercel AI Gateway, and Token Pass are products of Vercel Inc.; this
+project is not affiliated with or endorsed by Vercel. Command Code is a product
+of Command Code, Inc.; this project is not affiliated with or endorsed by
+Command Code.

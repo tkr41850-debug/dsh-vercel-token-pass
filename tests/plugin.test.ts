@@ -1,0 +1,33 @@
+import test from 'node:test'
+import assert from 'node:assert/strict'
+import { apply, name, Config, PROVIDER } from '../src/index.ts'
+
+test('Config schema defaults apiKeyEnv and accepts provider routing', () => {
+  const config = Config({ providerOrder: ['token-pass'], featuredModelsOnly: false })
+  assert.equal(config?.apiKeyEnv, 'AI_GATEWAY_API_KEY')
+  assert.deepEqual(config?.providerOrder, ['token-pass'])
+  assert.equal(config?.featuredModelsOnly, false)
+})
+
+test('apply registers the vercel provider adapter and configurable card', () => {
+  assert.equal(name, 'llm-vercel')
+  assert.equal(PROVIDER, 'vercel')
+  const configured: Array<Record<string, unknown>> = []
+  const adapters: Array<{ providers: string[]; adapter: { providerInfo: (provider: string) => unknown } }> = []
+  const ctx = {
+    llm: {
+      registerConfigurableProviders: (entries: Array<Record<string, unknown>>) => { configured.push(...entries); return { dispose() {} } },
+      registerAdapter: (providers: string[], adapter: { providerInfo: (provider: string) => unknown }) => { adapters.push({ providers, adapter }); return { dispose() {} } },
+    },
+    logger: { info() {} },
+  }
+  apply(ctx as never, { apiKeyEnv: 'AI_GATEWAY_API_KEY' })
+  assert.equal(configured.length, 1)
+  assert.equal(configured[0]?.provider, 'vercel')
+  assert.equal(configured[0]?.displayName, 'Vercel AI Gateway')
+  assert.equal(configured[0]?.settingsNs, 'llm-vercel')
+  assert.equal(adapters.length, 1)
+  assert.deepEqual(adapters[0]?.providers, ['vercel'])
+  const info = adapters[0]!.adapter.providerInfo('vercel')
+  assert.deepEqual(info, { id: 'vercel', name: 'Vercel AI Gateway' })
+})

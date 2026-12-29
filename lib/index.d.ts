@@ -1,0 +1,183 @@
+import z from "@deepseek-ai/schemastery";
+import { CredentialProvider } from "@deepseek-ai/dsh-credentials";
+import { GenerateOptions, LlmAdapter, LlmModelInfo, LlmProviderInfo, LlmResolvedModelInfo, ReasoningEffortId, RequestMessage, StreamChunk, ToolSchema } from "@deepseek-ai/dsh-llm";
+import { Context } from "@deepseek-ai/cordis";
+import { ImageAttachmentRef } from "@deepseek-ai/dsh-attachment";
+declare const PROVIDER = "vercel";
+declare const PLUGIN_NAME = "llm-vercel";
+declare const DISPLAY_NAME = "Vercel AI Gateway";
+declare const DEFAULT_API_KEY_ENV = "AI_GATEWAY_API_KEY";
+declare const FALLBACK_API_KEY_ENV = "VERCEL_OIDC_TOKEN";
+declare const DEFAULT_API_BASE = "https://ai-gateway.vercel.sh/v1";
+interface Config {
+  /** Credential reference resolved per request; defaults to AI_GATEWAY_API_KEY. */
+  apiKeyEnv?: string;
+  /** Literal API key override (composition config only), takes precedence over apiKeyEnv. */
+  apiKey?: string;
+  /** Base URL for Vercel AI Gateway; defaults to https://ai-gateway.vercel.sh/v1. */
+  apiBase?: string;
+  /** Show only Token Pass featured models; defaults to true. */
+  featuredModelsOnly?: boolean;
+  /** Optional display-name overrides keyed by catalog model id. */
+  modelNames?: Record<string, string>;
+  /** Global context-window override for every catalog model. */
+  contextWindow?: number;
+  /** Per-model context-window overrides keyed by catalog model id. */
+  contextWindowOverrides?: Record<string, number>;
+  /** Upper bound on output tokens; defaults to the model's published max_tokens. */
+  maxOutputTokens?: number;
+  /** Optional AI Gateway provider order (`providerOptions.gateway.order`). */
+  providerOrder?: string[];
+  /** Optional AI Gateway provider restriction (`providerOptions.gateway.only`). */
+  providerOnly?: string[];
+  /** Milliseconds to wait for response headers; defaults to 300s. */
+  requestTimeoutMs?: number;
+  /** Milliseconds without a stream chunk before treating the connection as dead; defaults to 300s. */
+  streamIdleTimeoutMs?: number;
+  /** Optional model-catalog cache path (reserved for a future disk cache). */
+  modelsCachePath?: string;
+}
+declare const Config: z<Config>;
+interface ResolvedConfig {
+  apiKeyEnv: string;
+  apiKey?: string;
+  apiBase: string;
+  featuredModelsOnly: boolean;
+  modelNames: Readonly<Record<string, string>>;
+  contextWindow?: number;
+  contextWindowOverrides: Readonly<Record<string, number>>;
+  maxOutputTokens?: number;
+  providerOrder: readonly string[];
+  providerOnly: readonly string[];
+  requestTimeoutMs: number;
+  streamIdleTimeoutMs: number;
+  modelsCachePath?: string;
+}
+/** Normalize an AI Gateway base URL to an absolute API root ending in /v1. */
+declare function normalizeApiBase(raw: string | undefined): string;
+declare function resolveConfig(config?: Config): ResolvedConfig;
+interface CredentialContext {
+  get(name: 'credentials'): CredentialProvider | undefined;
+}
+/**
+ * Resolve the AI Gateway credential for one request. Supports a literal config
+ * key, the configured credential reference (default AI_GATEWAY_API_KEY), and
+ * VERCEL_OIDC_TOKEN as a fallback. Re-resolved per request so credential-store
+ * and environment changes reach the next call without a restart.
+ */
+declare function resolveApiKey(ctx: CredentialContext, config: ResolvedConfig): Promise<string>;
+interface VercelCatalogModel {
+  id: string;
+  name: string;
+  description?: string;
+  contextWindow?: number;
+  maxTokens?: number;
+  inputModalities: readonly ('text' | 'image')[];
+  reasoningEfforts: readonly string[];
+  featured: boolean;
+  temperature: boolean;
+}
+/** Token Pass featured models, in the order shown by the provider. */
+declare const FEATURED_MODEL_IDS: readonly ["moonshotai/kimi-k3", "moonshotai/kimi-k3.1-pro", "zai/glm-5.3", "zai/glm-5.3-flash", "zai/glm-5.4", "deepseek/deepseek-v4.1-flash", "deepseek/deepseek-v4.1-flash-1017", "deepseek/deepseek-v4.1-flash-1214", "amazon/ergo-1.0"];
+/** Static fallback used only when the live catalog cannot be read. */
+declare const FALLBACK_FEATURED_MODELS: readonly VercelCatalogModel[];
+/** Normalize one `/v1/models` payload into provider-agnostic language models. */
+declare function parseVercelCatalog(payload: unknown): VercelCatalogModel[];
+type FetchLike = (input: string, init?: RequestInit) => Promise<Response>;
+/** Fetch the public Vercel AI Gateway model catalog. */
+declare function fetchVercelCatalog(config: ResolvedConfig, fetchImpl?: FetchLike, signal?: AbortSignal): Promise<VercelCatalogModel[]>;
+/** Look up one normalized model entry (full catalog, including non-featured models). */
+declare function lookupVercelModel(config: ResolvedConfig, modelId: string, fetchImpl?: FetchLike, signal?: AbortSignal, source?: readonly VercelCatalogModel[]): Promise<VercelCatalogModel | undefined>;
+/** List selectable models for the provider route. */
+declare function listVercelModels(provider: string, config: ResolvedConfig, fetchImpl?: FetchLike, signal?: AbortSignal, source?: readonly VercelCatalogModel[]): Promise<readonly LlmModelInfo[]>;
+/** Resolve exact metadata for one model, including featured models outside a filtered picker. */
+declare function resolveVercelModel(provider: string, modelId: string, config: ResolvedConfig, fetchImpl?: FetchLike, signal?: AbortSignal, source?: readonly VercelCatalogModel[]): Promise<LlmResolvedModelInfo>;
+interface VercelAdapterDeps {
+  ctx: Context;
+  getConfig: () => ResolvedConfig;
+  fetchImpl?: FetchLike;
+}
+declare class VercelAdapter extends LlmAdapter {
+  private readonly ctx;
+  private readonly getConfig;
+  private readonly fetchImpl;
+  private catalogCache;
+  constructor(deps: VercelAdapterDeps);
+  providerInfo(provider: string): LlmProviderInfo;
+  private catalog;
+  listModels(provider: string, signal?: AbortSignal): Promise<readonly LlmModelInfo[]>;
+  resolveModel(provider: string, model: string, signal?: AbortSignal): Promise<LlmResolvedModelInfo>;
+  stream(options: GenerateOptions): AsyncIterable<StreamChunk>;
+}
+interface OpenAIMessage {
+  role: 'system' | 'user' | 'assistant' | 'tool';
+  content?: string | unknown[] | null;
+  tool_call_id?: string;
+  tool_calls?: unknown[];
+  reasoning_content?: string;
+}
+interface BuildOpenAIMessagesOptions {
+  /** One-shot system prompt supplied beside messages. */
+  system?: string;
+  /** Read one image attachment into a data URL; required when images are present. */
+  readImage?: (ref: ImageAttachmentRef) => Promise<string>;
+}
+interface OpenAITool {
+  type: 'function';
+  function: {
+    name: string;
+    description: string;
+    parameters: Record<string, unknown>;
+  };
+}
+/**
+ * Convert the harness message history to OpenAI Chat Completions messages.
+ * Tool calls without a paired tool result and tool results without a call are
+ * dropped together so the wire never contains an orphaned half-pair. Images
+ * nested in a tool result are carried in a following user message because the
+ * OpenAI `tool` role accepts text only.
+ */
+declare function messagesToOpenAI(messages: readonly RequestMessage[], options?: BuildOpenAIMessagesOptions): Promise<OpenAIMessage[]>;
+/** Convert DSH tool schemas to OpenAI function tools. */
+declare function toolsToOpenAI(tools: readonly ToolSchema[] | undefined): OpenAITool[];
+interface BuildChatRequestInput {
+  model: string;
+  messages: readonly RequestMessage[];
+  system?: string;
+  tools?: readonly ToolSchema[];
+  maxTokens?: number;
+  temperature?: number;
+  stop?: readonly string[];
+  reasoningEffort?: ReasoningEffortId;
+  readImage?: (ref: ImageAttachmentRef) => Promise<string>;
+  config: ResolvedConfig;
+}
+interface ChatRequestBody {
+  model: string;
+  messages: OpenAIMessage[];
+  stream: true;
+  stream_options: {
+    include_usage: true;
+  };
+  max_tokens?: number;
+  temperature?: number;
+  stop?: string[];
+  reasoning_effort?: string;
+  tools?: unknown[];
+  providerOptions?: {
+    gateway: {
+      order?: string[];
+      only?: string[];
+    };
+  };
+}
+declare function buildChatRequestBody(input: BuildChatRequestInput): Promise<ChatRequestBody>;
+/**
+ * Parse an SSE byte/string stream into JSON events and map them to DSH chunks.
+ * Non-data SSE fields (event/id/retry/comments) are ignored; data lines are
+ * joined across multi-line events and `[DONE]` terminates the stream.
+ */
+declare function streamOpenAIChunks(chunks: AsyncIterable<Uint8Array | string>): AsyncGenerator<StreamChunk>;
+declare const name = "llm-vercel";
+declare function apply(ctx: Context, config?: Config): void;
+export { Config, DEFAULT_API_BASE, DEFAULT_API_KEY_ENV, DISPLAY_NAME, FALLBACK_API_KEY_ENV, FALLBACK_FEATURED_MODELS, FEATURED_MODEL_IDS, PLUGIN_NAME, PROVIDER, VercelAdapter, apply, buildChatRequestBody, fetchVercelCatalog, listVercelModels, lookupVercelModel, messagesToOpenAI, name, normalizeApiBase, parseVercelCatalog, resolveApiKey, resolveConfig, resolveVercelModel, streamOpenAIChunks, toolsToOpenAI };
