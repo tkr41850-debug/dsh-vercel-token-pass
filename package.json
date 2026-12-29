@@ -1,6 +1,6 @@
 {
   "name": "dsh-vercel-token-pass",
-  "version": "0.5.0",
+  "version": "0.5.1",
   "description": "DeepSeek Harness LLM provider plugin for Vercel AI Gateway and Token Pass (adapted from Mars-Sea/dsh-commandcode-provider, MIT).",
   "icon": "./icon.svg",
   "type": "module",

@@ -38,6 +38,7 @@ export interface ChatRequestBody {
       sessionId?: string
       sessionAffinity?: boolean
       zeroDataRetention?: boolean
+      disallowPromptTraining?: boolean
       user?: string
       tags?: string[]
     }
@@ -71,6 +72,7 @@ export async function buildChatRequestBody(input: BuildChatRequestInput): Promis
   if (input.sessionId !== undefined && input.sessionId !== '') gateway.sessionId = input.sessionId
   if (input.config.sessionAffinity === false) gateway.sessionAffinity = false
   if (input.zeroDataRetention === true) gateway.zeroDataRetention = true
+  if (input.config.disallowPromptTraining) gateway.disallowPromptTraining = true
   if (input.config.reportingUser !== undefined) gateway.user = input.config.reportingUser
   if (input.config.reportingTags.length > 0) gateway.tags = [...input.config.reportingTags]
   if (Object.keys(gateway).length > 0) {

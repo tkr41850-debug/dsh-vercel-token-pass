@@ -14,7 +14,7 @@ Forked and adapted from [`Mars-Sea/dsh-commandcode-provider`](https://github.com
 - The same page exposes **Model display**, **Context** and **Advanced** settings (featured/visible models, display names, context and output limits, routing, sort, session affinity, caching, ZDR, reporting metadata, timeouts and cache path).
 - Reactive key rotation on 401/402/403/429, optional preferred-account pinning in the menu, and per-model `modelAccountRules` in profile config.
 - Optional AI Gateway provider routing via `providerOrder` / `providerOnly` / `providerSort` (`providerOptions.gateway.order` / `.only` / `.sort`), session affinity via `sessionAffinity`, caching via `caching: 'auto'`, and reporting metadata via `reportingUser` / `reportingTags`.
-- Optional per-request **Zero Data Retention** via `zdr` and per-model `zdrOverrides`, mapped to `providerOptions.gateway.zeroDataRetention`.
+- Optional per-request **Zero Data Retention** via `zdr` and per-model `zdrOverrides`, mapped to `providerOptions.gateway.zeroDataRetention`, and optional **Disallow Prompt Training** via `disallowPromptTraining` (`providerOptions.gateway.disallowPromptTraining`). These are separate Vercel restrictions; team-wide settings still apply.
 - `/vercel` slash command reports provider details, credential presence, live credits/Token Pass figures, visible models, ZDR state, routing, documented Token Pass limits and the dashboard link.
 - Saved profile settings are read live (volatile config references) so the next request picks them up without a restart.
 - Text and image requests; request images are normalized through the DSH attachment service.
@@ -78,7 +78,7 @@ You can also install a tagged release tarball from the GitHub Releases page:
 
 ```sh
 dsh plugin --profile web add \
-  https://github.com/tkr41850-debug/dsh-vercel-token-pass/releases/download/v0.5.0/dsh-vercel-token-pass-0.5.0.tgz
+  https://github.com/tkr41850-debug/dsh-vercel-token-pass/releases/download/v0.5.1/dsh-vercel-token-pass-0.5.1.tgz
 ```
 
 For local development, clone this repository and link the checkout:
@@ -179,6 +179,7 @@ Example row (`cordis.patch.yml`):
 | `reportingUser` / `reportingTags` | — | Attached as `providerOptions.gateway.user` / `.tags` for Vercel Custom Reporting (up to 10 tags). |
 | `zdr` | `false` | Require zero-data-retention providers per request (`providerOptions.gateway.zeroDataRetention: true`). |
 | `zdrOverrides` | — | Per-model ZDR exceptions; only `false` exempts a model while `zdr` is on. |
+| `disallowPromptTraining` | `false` | Restrict requests to providers that disallow prompt training (`providerOptions.gateway.disallowPromptTraining: true`). |
 | `modelNames` | — | Display-name overrides by model id. |
 | `contextWindow` / `contextWindowOverrides` | catalog | Context-window overrides. |
 | `maxOutputTokens` | catalog `max_tokens` | Upper output-token cap. |

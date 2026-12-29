@@ -85,6 +85,7 @@ window.__ModuleLoader__.load({
       reportingUser: "Reporting user",
       reportingTags: "Reporting tags",
       zdr: "Require zero data retention",
+      disallowPromptTraining: "Disallow prompt training",
       zdrOverrides: "ZDR exceptions (model=false)",
       requestTimeoutMs: "Request timeout (ms)",
       streamIdleTimeoutMs: "Stream idle timeout (ms)",
@@ -174,6 +175,7 @@ window.__ModuleLoader__.load({
       reportingUser: "报表用户",
       reportingTags: "报表标签",
       zdr: "要求零数据保留",
+      disallowPromptTraining: "禁止提示词训练",
       zdrOverrides: "ZDR 例外（模型=false）",
       requestTimeoutMs: "请求超时（毫秒）",
       streamIdleTimeoutMs: "流空闲超时（毫秒）",
@@ -975,6 +977,7 @@ window.__ModuleLoader__.load({
                 ["auto", "cachingAuto"],
               ]),
               checkField("zdr", "zdr", false),
+              checkField("disallowPromptTraining", "disallowPromptTraining", false),
               textField("reportingUser", "reportingUser"),
               listField("reportingTags", "reportingTags", "tag1, tag2"),
               textareaField("zdrOverrides", "zdrOverrides", "zdrOverrides", (key) => currentPairField(key, "=")),
@@ -987,7 +990,7 @@ window.__ModuleLoader__.load({
                 onClick: () => {
                   const keys = [
                     "apiBase", "providerOrder", "providerOnly", "providerSort", "sessionAffinity",
-                    "caching", "reportingUser", "reportingTags", "zdr", "zdrOverrides",
+                    "caching", "reportingUser", "reportingTags", "zdr", "disallowPromptTraining", "zdrOverrides",
                     "requestTimeoutMs", "streamIdleTimeoutMs", "modelsCachePath",
                   ];
                   saveSection(keys, "advancedSaved", () => ({
@@ -1000,6 +1003,7 @@ window.__ModuleLoader__.load({
                     reportingUser: currentTextField("reportingUser").trim() || undefined,
                     reportingTags: parseListText(currentListField("reportingTags")),
                     zdr: currentBoolField("zdr", false),
+                    disallowPromptTraining: currentBoolField("disallowPromptTraining", false),
                     zdrOverrides: parsePairLines(
                       currentPairField("zdrOverrides", "="),
                       "=",

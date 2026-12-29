@@ -90,6 +90,8 @@ export interface Config {
   reportingTags?: string[]
   /** Require zero-data-retention providers for chat requests; defaults to false. */
   zdr?: boolean
+  /** Restrict chat requests to providers that do not train on prompt data; defaults to false. */
+  disallowPromptTraining?: boolean
   /** Per-model ZDR exceptions; only `false` exempts a model while zdr is on. */
   zdrOverrides?: Record<string, boolean>
   /** Milliseconds to wait for response headers; defaults to 300s. */
@@ -121,6 +123,7 @@ export const Config: z<Config> = z.object(markVolatileFields({
   reportingUser: z.string(),
   reportingTags: z.array(z.string()),
   zdr: z.boolean(),
+  disallowPromptTraining: z.boolean(),
   zdrOverrides: z.dict(z.boolean()),
   requestTimeoutMs: z.number().min(1).max(MAX_TIMER_DELAY_MS),
   streamIdleTimeoutMs: z.number().min(1).max(MAX_TIMER_DELAY_MS),
@@ -148,6 +151,7 @@ export interface ResolvedConfig {
   reportingUser?: string
   reportingTags: readonly string[]
   zdr: boolean
+  disallowPromptTraining: boolean
   zdrOverrides: Readonly<Record<string, boolean>>
   requestTimeoutMs: number
   streamIdleTimeoutMs: number
@@ -303,6 +307,7 @@ export function resolveConfig(input: Config = {}): ResolvedConfig {
       : {}),
     reportingTags: readStringList(config.reportingTags).slice(0, 10),
     zdr: config.zdr === true,
+    disallowPromptTraining: config.disallowPromptTraining === true,
     zdrOverrides: readBooleanMap(config.zdrOverrides),
     requestTimeoutMs: positiveInt(config.requestTimeoutMs) ?? DEFAULT_REQUEST_TIMEOUT_MS,
     streamIdleTimeoutMs: positiveInt(config.streamIdleTimeoutMs) ?? DEFAULT_STREAM_IDLE_TIMEOUT_MS,

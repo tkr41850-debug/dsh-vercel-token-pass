@@ -77,6 +77,8 @@ interface Config {
   reportingTags?: string[];
   /** Require zero-data-retention providers for chat requests; defaults to false. */
   zdr?: boolean;
+  /** Restrict chat requests to providers that do not train on prompt data; defaults to false. */
+  disallowPromptTraining?: boolean;
   /** Per-model ZDR exceptions; only `false` exempts a model while zdr is on. */
   zdrOverrides?: Record<string, boolean>;
   /** Milliseconds to wait for response headers; defaults to 300s. */
@@ -108,6 +110,7 @@ interface ResolvedConfig {
   reportingUser?: string;
   reportingTags: readonly string[];
   zdr: boolean;
+  disallowPromptTraining: boolean;
   zdrOverrides: Readonly<Record<string, boolean>>;
   requestTimeoutMs: number;
   streamIdleTimeoutMs: number;
@@ -285,6 +288,7 @@ interface ChatRequestBody {
       sessionId?: string;
       sessionAffinity?: boolean;
       zeroDataRetention?: boolean;
+      disallowPromptTraining?: boolean;
       user?: string;
       tags?: string[];
     };
