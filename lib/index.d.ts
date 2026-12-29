@@ -242,5 +242,6 @@ declare function buildChatRequestBody(input: BuildChatRequestInput): Promise<Cha
  */
 declare function streamOpenAIChunks(chunks: AsyncIterable<Uint8Array | string>): AsyncGenerator<StreamChunk>;
 declare const name = "llm-vercel";
+declare const inject: string[];
 declare function apply(ctx: Context, config?: Config): void;
-export { Config, DEFAULT_API_BASE, DEFAULT_API_KEY_ENV, DISPLAY_NAME, FALLBACK_API_KEY_ENV, FALLBACK_FEATURED_MODELS, FEATURED_MODEL_IDS, PLUGIN_NAME, PROVIDER, TOKEN_PASS_DASHBOARD_URL, VercelAdapter, apply, applyCommands, buildChatRequestBody, fetchVercelCatalog, listVercelModels, lookupVercelModel, messagesToOpenAI, name, normalizeApiBase, parseVercelCatalog, resolveApiKey, resolveConfig, resolveVercelModel, streamOpenAIChunks, toolsToOpenAI, zdrModeFor };
+export { Config, DEFAULT_API_BASE, DEFAULT_API_KEY_ENV, DISPLAY_NAME, FALLBACK_API_KEY_ENV, FALLBACK_FEATURED_MODELS, FEATURED_MODEL_IDS, PLUGIN_NAME, PROVIDER, TOKEN_PASS_DASHBOARD_URL, VercelAdapter, apply, applyCommands, buildChatRequestBody, fetchVercelCatalog, inject, listVercelModels, lookupVercelModel, messagesToOpenAI, name, normalizeApiBase, parseVercelCatalog, resolveApiKey, resolveConfig, resolveVercelModel, streamOpenAIChunks, toolsToOpenAI, zdrModeFor };

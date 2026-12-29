@@ -4,6 +4,7 @@ const mod = await import('../lib/index.js')
 assert.equal(mod.name, 'llm-vercel')
 assert.equal(mod.PROVIDER, 'vercel')
 assert.equal(typeof mod.apply, 'function')
+assert.deepEqual([...mod.inject], ['llm'])
 
 const configured = []
 const adapters = []
@@ -39,15 +40,78 @@ globalThis.window = {
 }
 await import('../lib/client.js')
 assert.equal(clientDefinition?.id, 'dsh-vercel-token-pass')
-const reactMock = {
-  createElement: () => null,
-  useState: () => [undefined, () => {}],
-  useEffect: () => {},
-  useRef: () => ({ current: undefined }),
-  useCallback: (fn) => fn,
+// Minimal hooks runtime so the real settings component renders to a tree and
+// its initial load/error-free UI can be asserted without a browser.
+function createReactHarness() {
+  let hooks = []
+  let index = 0
+  let pendingEffects = []
+  let dirty = false
+  const React = {
+    createElement(type, props, ...children) {
+      return { type, props: { ...(props ?? {}), children: children.length <= 1 ? children[0] : children } }
+    },
+    useState(initial) {
+      const at = index++
+      if (!(at in hooks)) hooks[at] = typeof initial === 'function' ? initial() : initial
+      const set = (value) => {
+        const next = typeof value === 'function' ? value(hooks[at]) : value
+        if (!Object.is(next, hooks[at])) {
+          hooks[at] = next
+          dirty = true
+        }
+      }
+      return [hooks[at], set]
+    },
+    useRef(initial) {
+      const at = index++
+      if (!(at in hooks)) hooks[at] = { current: initial }
+      return hooks[at]
+    },
+    useCallback(fn, deps) {
+      const at = index++
+      const previous = hooks[at]
+      if (!previous || !deps || deps.some((dep, offset) => !Object.is(dep, previous.deps?.[offset]))) {
+        hooks[at] = { fn, deps }
+      }
+      return hooks[at].fn
+    },
+    useEffect(fn, deps) {
+      const at = index++
+      const previous = hooks[at]
+      if (!previous || !deps || deps.some((dep, offset) => !Object.is(dep, previous.deps?.[offset]))) {
+        hooks[at] = { deps }
+        pendingEffects.push(fn)
+      }
+    },
+  }
+  return {
+    React,
+    async render(Component, props) {
+      for (let attempt = 0; attempt < 30; attempt++) {
+        dirty = false
+        index = 0
+        pendingEffects = []
+        const tree = Component(props)
+        const effects = pendingEffects
+        pendingEffects = []
+        for (const effect of effects) effect()
+        await new Promise((resolve) => setTimeout(resolve, 0))
+        if (!dirty) return tree
+      }
+      throw new Error('settings component did not settle')
+    },
+  }
 }
+function textOf(node) {
+  if (node === undefined || node === null || typeof node === 'boolean') return ''
+  if (typeof node === 'string' || typeof node === 'number') return String(node)
+  if (Array.isArray(node)) return node.map(textOf).join('')
+  return textOf(node.props?.children)
+}
+const reactHarness = createReactHarness()
 const clientMod = clientDefinition.factory((name) => {
-  if (name === 'react') return reactMock
+  if (name === 'react') return reactHarness.React
   throw new Error(`unexpected client import: ${name}`)
 })
 assert.deepEqual(clientMod.inject, ['slots', 'locale', 'remote'])
@@ -147,4 +211,14 @@ const final = await clientApi.load()
 assert.deepEqual(final.accounts.map((account) => account.id), ['default'])
 assert.equal(stored.has('AI_GATEWAY_API_KEY_2'), false)
 assert.ok(mutations.some((op) => op.path[0] === 'accounts'))
+const tree = await reactHarness.render(section.component, {
+  api: clientApi,
+  t: (key) => `settings.vercel:${key}`,
+})
+const rendered = textOf(tree)
+assert.match(rendered, /settings\.vercel:title/)
+assert.match(rendered, /settings\.vercel:defaultAccount/)
+assert.match(rendered, /settings\.vercel:addTitle/)
+assert.match(rendered, /settings\.vercel:activeTitle/)
+assert.doesNotMatch(rendered, /settings\.vercel:errorFallback/)
 console.log('build ok: lib/index.js loads the vercel provider, /vercel command and configurable client settings')

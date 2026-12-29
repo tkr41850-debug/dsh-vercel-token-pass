@@ -1,6 +1,6 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import { apply, name, Config, PROVIDER, resolveConfig } from '../src/index.ts'
+import { apply, inject, name, Config, PROVIDER, resolveConfig } from '../src/index.ts'
 
 test('Config schema defaults apiKeyEnv and accepts provider routing', () => {
   const config = resolveConfig(Config({ providerOrder: ['token-pass'], featuredModelsOnly: false }) ?? {})
@@ -22,6 +22,7 @@ test('Config schema defaults apiKeyEnv and accepts provider routing', () => {
 
 test('apply registers the vercel provider adapter and configurable card', () => {
   assert.equal(name, 'llm-vercel')
+  assert.deepEqual([...inject], ['llm'])
   assert.equal(PROVIDER, 'vercel')
   const configured: Array<Record<string, unknown>> = []
   const adapters: Array<{ providers: string[]; adapter: { providerInfo: (provider: string) => unknown } }> = []
@@ -33,7 +34,12 @@ test('apply registers the vercel provider adapter and configurable card', () => 
     },
     logger: { info() {} },
     inject: (_deps: string[], callback: (ctx: unknown) => void) => {
-      callback({ commands: { register: (definition: unknown) => { commands.push(definition); return () => {} } } })
+      callback({
+        commands: { register: (definition: unknown) => { commands.push(definition); return () => {} } },
+        effect: (_fn: () => () => void) => () => {},
+        settings: { configure: () => () => {} },
+        fiber: {},
+      })
     },
   }
   apply(ctx as never, { apiKeyEnv: 'AI_GATEWAY_API_KEY' })

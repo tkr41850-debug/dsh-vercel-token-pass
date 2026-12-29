@@ -64,6 +64,11 @@ export {
 }
 
 export const name = PLUGIN_NAME
+// Cordis services must be declared before they are read directly: the loader
+// otherwise rejects `ctx.llm` before apply runs and no settings namespace is
+// published for the client page. Commands and credentials stay optional via
+// ctx.inject / ctx.get.
+export const inject = ['llm']
 
 export function apply(ctx: Context, config: Config = {}): void {
   const current = () => resolveConfig(config)
@@ -80,6 +85,15 @@ export function apply(ctx: Context, config: Config = {}): void {
     },
   ])
   ctx.llm.registerAdapter([PROVIDER], adapter)
+  ctx.inject(['settings'], (settingsCtx) => {
+    settingsCtx.effect(() => {
+      const settings = (settingsCtx as unknown as {
+        settings: { configure(policy: { auto: boolean }, fiber: unknown): () => void }
+      }).settings
+      const dispose = settings.configure({ auto: false }, ctx.fiber)
+      return () => { dispose() }
+    }, 'dsh-vercel-token-pass: settings auto-form policy')
+  })
   ctx.inject(['commands'], (commandCtx) => {
     applyCommands(commandCtx, { ctx, config: current, adapter })
   })
