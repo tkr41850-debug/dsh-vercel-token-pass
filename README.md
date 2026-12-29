@@ -36,11 +36,84 @@ The catalog is fetched live, so new featured ids appear automatically; the stati
 
 ## Install
 
+Requirements: Node.js **24.9+**, a DSH release from `0.3.0-rc.1` through `0.3.x` or `0.4.x`, and `git` when installing from GitHub.
+
+### 1. Create a Vercel AI Gateway credential
+
+Create an AI Gateway API key in the Vercel dashboard under **AI Gateway → API Keys**:
+
+- **Standard key** — works with Token Pass credit plus AI Gateway credits; featured models use Token Pass first by default and fall back to Gateway credits.
+- **Token Pass-scoped key** — optional; restrict the key to Token Pass only when creating it. It caps spend at the monthly Token Pass allowance and accepts featured models only. With the Vercel CLI:
+
+  ```sh
+  vercel ai-gateway api-keys create --name dsh-token-pass --token-pass
+  ```
+
+Save the value as `AI_GATEWAY_API_KEY` in the shell that launches DSH:
+
 ```sh
-dsh plugin --profile web add dsh-vercel-token-pass
+export AI_GATEWAY_API_KEY="your-ai-gateway-key"
 ```
 
-Or link a local checkout in the profile's `package.json` / bundle list and add the bundle row (see `cordis.patch.yml`).
+Deployments can alternatively provide `VERCEL_OIDC_TOKEN`; this plugin checks `AI_GATEWAY_API_KEY` first and then `VERCEL_OIDC_TOKEN`. Do not commit a literal key to a profile.
+
+### 2. Install the plugin into your DSH profile
+
+Install straight from GitHub (this repository commits the built `lib/`, so no local build step is required):
+
+```sh
+dsh plugin --profile web add git+https://github.com/tkr41850-debug/dsh-vercel-token-pass.git
+```
+
+Other installed profiles work the same way, for example `--profile dsh-tui`.
+
+You can also install a tagged release tarball from the GitHub Releases page:
+
+```sh
+dsh plugin --profile web add \
+  https://github.com/tkr41850-debug/dsh-vercel-token-pass/releases/download/v0.1.0/dsh-vercel-token-pass-0.1.0.tgz
+```
+
+For local development, clone this repository and link the checkout:
+
+```sh
+git clone git@github.com:tkr41850-debug/dsh-vercel-token-pass.git
+dsh plugin --profile web add ./dsh-vercel-token-pass
+cd dsh-vercel-token-pass && npm ci && npm run build
+```
+
+`dsh plugin add` installs the dependency and activates the bundle. Restart DSH after installation or after changing environment credentials. If the bundle is present in the profile but not active, enable it on the **Plugins** page or add the bundle row to `~/.dsh/profiles/web/cordis.patch.yml`:
+
+```yaml
+- insert:
+    - id: llm-vercel
+      name: "dsh-vercel-token-pass"
+      config:
+        apiKeyEnv: AI_GATEWAY_API_KEY
+```
+
+Do not add a second row if the bundle is already active.
+
+### 3. Verify in DSH
+
+Restart the Web/TUI process from the shell that has `AI_GATEWAY_API_KEY` exported (or configured through the DSH credential store under that reference):
+
+```sh
+dsh web
+```
+
+Open **Settings → Models**: an **Vercel AI Gateway** card and provider route `vercel` should appear. The model picker lists the Token Pass featured models by default; pick one such as `deepseek/deepseek-v4.1-flash` or `zai/glm-5.3` and send a short prompt.
+
+If the provider is missing, check the DSH process environment for `AI_GATEWAY_API_KEY`, confirm the plugin is enabled under **Plugins**, and inspect DSH Host logs for `llm-vercel` diagnostics.
+
+### Updating and removing
+
+- **Git installs**: update from the Web **Plugins** page, or reinstall from a specific commit/tag with `dsh plugin --profile web add ...`, then restart DSH.
+- **Remove**:
+
+  ```sh
+  dsh plugin --profile web remove dsh-vercel-token-pass
+  ```
 
 ## Configuration
 
