@@ -15,7 +15,7 @@ import {
   type StreamChunk,
 } from '@deepseek-ai/dsh-llm'
 import type { AttachmentStore, ImageAttachmentRef, ImageRequestTarget } from '@deepseek-ai/dsh-attachment'
-import { resolveApiKey, zdrModeFor, type ResolvedConfig } from './config.ts'
+import { resolveAccountKey, zdrModeFor, type ResolvedAccount, type ResolvedConfig } from './config.ts'
 import { loadVercelCatalog, lookupVercelModel, listVercelModels, resolveVercelModel, type FetchLike, type VercelCatalogModel } from './catalog.ts'
 import { buildChatRequestBody } from './request.ts'
 import { streamOpenAIChunks } from './stream.ts'
@@ -125,6 +125,61 @@ function transportError(error: unknown, signal: AbortSignal | undefined, timedOu
   return new LlmError(`Vercel AI Gateway transport failed: ${message}`, 'TRANSPORT', { cause: error })
 }
 
+type AccountFailureReason = 'auth' | 'rate-limit' | 'quota'
+
+interface AccountFailure {
+  mark: boolean
+  cooldownMs: number
+  reason: AccountFailureReason
+}
+
+interface AccountFailureState {
+  key: string
+  cooldownUntil: number
+  reason: AccountFailureReason
+}
+
+interface ResolvedAccountKey {
+  account: ResolvedAccount
+  key: string
+}
+
+const DEFAULT_AUTH_COOLDOWN_MS = 5 * 60_000
+const DEFAULT_RATE_LIMIT_COOLDOWN_MS = 15 * 60_000
+const DEFAULT_QUOTA_COOLDOWN_MS = 60 * 60_000
+
+/**
+ * Decide whether one rejected credential should be taken out of rotation and
+ * for how long. Token Pass key-scope and ZDR refusals are request-level: try
+ * another account for this request, but keep the account available for models
+ * it can serve. Credential, rate and quota failures cool the account down
+ * using Retry-After when Vercel supplies it.
+ */
+function classifyAccountFailure(status: number, error: LlmError, headers: Headers): AccountFailure {
+  const retryAfter = parseRetryAfter(headers)
+  const text = error.message.toLowerCase()
+  if (status === 401) {
+    return { mark: true, cooldownMs: retryAfter ?? DEFAULT_AUTH_COOLDOWN_MS, reason: 'auth' }
+  }
+  if (status === 403) {
+    if (/scoped to token pass|token pass models only|only be used with token pass models|zero[ _-]?data[ _-]?retention|\bzdr\b|no[_-]?zdr[_-]?providers/.test(text)) {
+      return { mark: false, cooldownMs: 0, reason: 'quota' }
+    }
+    if (error.code === 'QUOTA' || /credit|allowance|billing|budget|quota|used up|monthly/.test(text)) {
+      return { mark: true, cooldownMs: retryAfter ?? DEFAULT_QUOTA_COOLDOWN_MS, reason: 'quota' }
+    }
+    return { mark: false, cooldownMs: 0, reason: 'quota' }
+  }
+  if (status === 429) {
+    return {
+      mark: true,
+      cooldownMs: retryAfter ?? (error.code === 'QUOTA' ? DEFAULT_QUOTA_COOLDOWN_MS : DEFAULT_RATE_LIMIT_COOLDOWN_MS),
+      reason: error.code === 'QUOTA' ? 'quota' : 'rate-limit',
+    }
+  }
+  return { mark: false, cooldownMs: 0, reason: 'quota' }
+}
+
 export interface VercelAdapterDeps {
   ctx: Context
   getConfig: () => ResolvedConfig
@@ -137,11 +192,77 @@ export class VercelAdapter extends LlmAdapter {
   private readonly fetchImpl: FetchLike | undefined
   private catalogCache: { apiBase: string; at: number; models: readonly VercelCatalogModel[] } | undefined
 
+  private readonly accountFailures = new Map<string, AccountFailureState>()
+
   constructor(deps: VercelAdapterDeps) {
     super()
     this.ctx = deps.ctx
     this.getConfig = deps.getConfig
     this.fetchImpl = deps.fetchImpl
+  }
+
+  /** Current rotation state for the `/vercel` provider-details command. */
+  accountStatus(): Array<{ id: string; label: string; cooldownUntil?: number; reason?: AccountFailureReason }> {
+    const now = Date.now()
+    return this.getConfig().accounts.map((account) => {
+      const failure = this.accountFailures.get(account.id)
+      if (failure === undefined || failure.cooldownUntil <= now) return { id: account.id, label: account.label }
+      return { id: account.id, label: account.label, cooldownUntil: failure.cooldownUntil, reason: failure.reason }
+    })
+  }
+
+  private async resolveAccountKeys(): Promise<ResolvedAccountKey[]> {
+    const config = this.getConfig()
+    const resolved: ResolvedAccountKey[] = []
+    for (const account of config.accounts) {
+      const key = await resolveAccountKey(this.ctx, config, account)
+      if (key === undefined) continue
+      const previous = this.accountFailures.get(account.id)
+      if (previous !== undefined && previous.key !== key) this.accountFailures.delete(account.id)
+      resolved.push({ account, key })
+    }
+    return resolved
+  }
+
+  private selectAccount(
+    accounts: readonly ResolvedAccountKey[],
+    config: ResolvedConfig,
+    model: string,
+    attempted: ReadonlySet<string>,
+    now: number,
+  ): ResolvedAccountKey | undefined {
+    const usable = (entry: ResolvedAccountKey): boolean => {
+      if (attempted.has(entry.account.id)) return false
+      const failure = this.accountFailures.get(entry.account.id)
+      return failure === undefined || failure.cooldownUntil <= now
+    }
+    const rule = config.modelAccountRules.find((candidate) => candidate.models.includes(model))
+    if (rule !== undefined) {
+      const target = accounts.find((entry) => entry.account.id === rule.account)
+      if (target !== undefined && usable(target)) return target
+    }
+    if (config.activeAccount !== undefined) {
+      const target = accounts.find((entry) => entry.account.id === config.activeAccount)
+      if (target !== undefined && usable(target)) return target
+    }
+    return accounts.find(usable)
+  }
+
+  private coolingError(accounts: readonly ResolvedAccountKey[]): LlmError | undefined {
+    const now = Date.now()
+    const blocked = accounts
+      .map((entry) => ({ entry, state: this.accountFailures.get(entry.account.id) }))
+      .filter((item): item is { entry: ResolvedAccountKey; state: AccountFailureState } => item.state !== undefined && item.state.cooldownUntil > now)
+      .sort((a, b) => a.state.cooldownUntil - b.state.cooldownUntil)
+    if (blocked.length === 0) return undefined
+    const next = blocked[0]!
+    const retryAfter = Math.max(1, next.state.cooldownUntil - now)
+    const code = next.state.reason === 'auth' ? 'AUTH' : next.state.reason === 'quota' ? 'QUOTA' : 'RATE_LIMIT'
+    return new LlmError(
+      `All configured Vercel AI Gateway credentials are cooling down; next available account "${next.entry.account.label}" (${next.entry.account.id}) at ${new Date(next.state.cooldownUntil).toISOString()} (${next.state.reason}). Add or replace a credential, or retry after the reset.`,
+      code,
+      code === 'AUTH' ? {} : { providerRetryAfterMs: retryAfter },
+    )
   }
 
   override providerInfo(provider: string): LlmProviderInfo {
@@ -169,7 +290,6 @@ export class VercelAdapter extends LlmAdapter {
 
   override async *stream(options: GenerateOptions): AsyncIterable<StreamChunk> {
     const config = this.getConfig()
-    const apiKey = await resolveApiKey(this.ctx, config)
     const catalogModel = await lookupVercelModel(config, options.model, this.fetchImpl, options.signal, await this.catalog(options.signal))
     const attachments = this.ctx.get('attachments')
     const readImage = attachments === undefined
@@ -193,64 +313,106 @@ export class VercelAdapter extends LlmAdapter {
       config,
     })
 
-    const controller = new AbortController()
-    let timedOut = false
-    let idleTimer: ReturnType<typeof setTimeout> | undefined
-    const resetIdle = () => {
-      if (idleTimer !== undefined) clearTimeout(idleTimer)
-      idleTimer = setTimeout(() => {
+    const accounts = await this.resolveAccountKeys()
+    if (accounts.length === 0) {
+      throw new LlmError(
+        'Missing Vercel AI Gateway credential. Set AI_GATEWAY_API_KEY (or VERCEL_OIDC_TOKEN), configure apiKey, or add accounts.',
+        'MISSING_CREDENTIAL',
+      )
+    }
+
+    const fetchImpl = this.fetchImpl ?? fetch
+    const attempted = new Set<string>()
+    let lastError: LlmError | undefined
+
+    for (let attempt = 0; attempt < accounts.length; attempt += 1) {
+      const selection = this.selectAccount(accounts, config, options.model, attempted, Date.now())
+      if (selection === undefined) break
+      attempted.add(selection.account.id)
+
+      const controller = new AbortController()
+      let timedOut = false
+      const headerTimer = setTimeout(() => {
         timedOut = true
         controller.abort()
-      }, config.streamIdleTimeoutMs)
-    }
-    const headerTimer = setTimeout(() => {
-      timedOut = true
-      controller.abort()
-    }, config.requestTimeoutMs)
-    const requestSignal = options.signal === undefined
-      ? controller.signal
-      : AbortSignal.any([options.signal, controller.signal])
+      }, config.requestTimeoutMs)
+      const requestSignal = options.signal === undefined
+        ? controller.signal
+        : AbortSignal.any([options.signal, controller.signal])
 
-    let response: Response
-    const fetchImpl = this.fetchImpl ?? fetch
-    try {
-      response = await fetchImpl(`${config.apiBase}/chat/completions`, {
-        method: 'POST',
-        headers: {
-          authorization: `Bearer ${apiKey}`,
-          'content-type': 'application/json',
-          accept: 'text/event-stream',
-          ...attributionHeaders(),
-        },
-        body: JSON.stringify(body),
-        signal: requestSignal,
-      })
-    } catch (error) {
-      clearTimeout(headerTimer)
-      throw transportError(error, options.signal, timedOut)
-    }
-    clearTimeout(headerTimer)
-    if (!response.ok) {
-      const text = await response.text().catch(() => '')
-      throw httpError(response.status, text, response.headers)
-    }
-    if (response.body === null) {
-      throw new LlmError('Vercel AI Gateway returned an empty response body', 'INVALID_RESPONSE')
-    }
-
-    resetIdle()
-    try {
-      const stream = streamOpenAIChunks(response.body as unknown as AsyncIterable<Uint8Array>)
-      for await (const chunk of stream) {
-        resetIdle()
-        yield chunk
+      let response: Response
+      try {
+        response = await fetchImpl(`${config.apiBase}/chat/completions`, {
+          method: 'POST',
+          headers: {
+            authorization: `Bearer ${selection.key}`,
+            'content-type': 'application/json',
+            accept: 'text/event-stream',
+            ...attributionHeaders(),
+          },
+          body: JSON.stringify(body),
+          signal: requestSignal,
+        })
+      } catch (error) {
+        clearTimeout(headerTimer)
+        throw transportError(error, options.signal, timedOut)
       }
-    } catch (error) {
-      if (error instanceof LlmError) throw error
-      throw transportError(error, options.signal, timedOut)
-    } finally {
-      if (idleTimer !== undefined) clearTimeout(idleTimer)
+      clearTimeout(headerTimer)
+
+      if (!response.ok) {
+        const text = await response.text().catch(() => '')
+        const error = httpError(response.status, text, response.headers)
+        lastError = error
+        if (response.status === 401 || response.status === 403 || response.status === 429) {
+          const failure = classifyAccountFailure(response.status, error, response.headers)
+          if (failure.mark) {
+            this.accountFailures.set(selection.account.id, {
+              key: selection.key,
+              cooldownUntil: Date.now() + failure.cooldownMs,
+              reason: failure.reason,
+            })
+          }
+          continue
+        }
+        throw error
+      }
+
+      this.accountFailures.delete(selection.account.id)
+      if (response.body === null) {
+        throw new LlmError('Vercel AI Gateway returned an empty response body', 'INVALID_RESPONSE')
+      }
+
+      let idleTimer: ReturnType<typeof setTimeout> | undefined
+      const resetIdle = () => {
+        if (idleTimer !== undefined) clearTimeout(idleTimer)
+        idleTimer = setTimeout(() => {
+          timedOut = true
+          controller.abort()
+        }, config.streamIdleTimeoutMs)
+      }
+      resetIdle()
+      try {
+        const stream = streamOpenAIChunks(response.body as unknown as AsyncIterable<Uint8Array>)
+        for await (const chunk of stream) {
+          resetIdle()
+          yield chunk
+        }
+      } catch (error) {
+        if (error instanceof LlmError) throw error
+        throw transportError(error, options.signal, timedOut)
+      } finally {
+        if (idleTimer !== undefined) clearTimeout(idleTimer)
+      }
+      return
     }
+
+    if (lastError !== undefined) throw lastError
+    const cooling = this.coolingError(accounts)
+    if (cooling !== undefined) throw cooling
+    throw new LlmError(
+      'No usable Vercel AI Gateway credential is configured. Set AI_GATEWAY_API_KEY (or VERCEL_OIDC_TOKEN), configure apiKey, or add accounts.',
+      'MISSING_CREDENTIAL',
+    )
   }
 }
 

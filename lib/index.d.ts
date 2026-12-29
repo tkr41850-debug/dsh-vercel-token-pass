@@ -10,11 +10,43 @@ declare const DISPLAY_NAME = "Vercel AI Gateway";
 declare const DEFAULT_API_KEY_ENV = "AI_GATEWAY_API_KEY";
 declare const FALLBACK_API_KEY_ENV = "VERCEL_OIDC_TOKEN";
 declare const DEFAULT_API_BASE = "https://ai-gateway.vercel.sh/v1";
+interface AccountConfig {
+  /** Human-readable label for this credential. */
+  label?: string;
+  /** Credential reference for this account; defaults to a positional id when omitted. */
+  apiKeyEnv?: string;
+  /** Literal secret for composition-only configuration. */
+  apiKey?: string;
+}
+interface ModelAccountRuleConfig {
+  /** Catalog model ids served from this account while it is usable. */
+  models: string[];
+  /** Account id (usually its apiKeyEnv reference), label, or "default". */
+  account: string;
+}
+interface ResolvedAccount {
+  id: string;
+  label: string;
+  apiKeyEnv?: string;
+  apiKey?: string;
+  /** Only the default account falls back to AI_GATEWAY_API_KEY/VERCEL_OIDC_TOKEN. */
+  allowFallback: boolean;
+}
+interface ResolvedModelAccountRule {
+  models: readonly string[];
+  account: string;
+}
 interface Config {
   /** Credential reference resolved per request; defaults to AI_GATEWAY_API_KEY. */
   apiKeyEnv?: string;
   /** Literal API key override (composition config only), takes precedence over apiKeyEnv. */
   apiKey?: string;
+  /** Additional credentials rotated after the default account when a key is rejected. */
+  accounts?: AccountConfig[];
+  /** Preferred account id; requests fall back to other accounts while it is cooling down. */
+  activeAccount?: string;
+  /** Per-model account assignments; first matching rule wins while its account is usable. */
+  modelAccountRules?: ModelAccountRuleConfig[];
   /** Base URL for Vercel AI Gateway; defaults to https://ai-gateway.vercel.sh/v1. */
   apiBase?: string;
   /** Show only Token Pass featured models; defaults to true unless visibleModels is set. */
@@ -48,6 +80,9 @@ declare const Config: z<Config>;
 interface ResolvedConfig {
   apiKeyEnv: string;
   apiKey?: string;
+  accounts: readonly ResolvedAccount[];
+  activeAccount?: string;
+  modelAccountRules: readonly ResolvedModelAccountRule[];
   apiBase: string;
   featuredModelsOnly: boolean;
   visibleModels: readonly string[];
@@ -71,12 +106,7 @@ declare function zdrModeFor(config: ResolvedConfig, modelId: string): 'on' | 'of
 interface CredentialContext {
   get(name: 'credentials'): CredentialProvider | undefined;
 }
-/**
- * Resolve the AI Gateway credential for one request. Supports a literal config
- * key, the configured credential reference (default AI_GATEWAY_API_KEY), and
- * VERCEL_OIDC_TOKEN as a fallback. Re-resolved per request so credential-store
- * and environment changes reach the next call without a restart.
- */
+/** Resolve the default credential; kept for callers that only need one key. */
 declare function resolveApiKey(ctx: CredentialContext, config: ResolvedConfig): Promise<string>;
 interface VercelCatalogModel {
   id: string;
@@ -104,6 +134,7 @@ declare function lookupVercelModel(config: ResolvedConfig, modelId: string, fetc
 declare function listVercelModels(provider: string, config: ResolvedConfig, fetchImpl?: FetchLike, signal?: AbortSignal, source?: readonly VercelCatalogModel[]): Promise<readonly LlmModelInfo[]>;
 /** Resolve exact metadata for one model, including featured models outside a filtered picker. */
 declare function resolveVercelModel(provider: string, modelId: string, config: ResolvedConfig, fetchImpl?: FetchLike, signal?: AbortSignal, source?: readonly VercelCatalogModel[]): Promise<LlmResolvedModelInfo>;
+type AccountFailureReason = 'auth' | 'rate-limit' | 'quota';
 interface VercelAdapterDeps {
   ctx: Context;
   getConfig: () => ResolvedConfig;
@@ -114,7 +145,18 @@ declare class VercelAdapter extends LlmAdapter {
   private readonly getConfig;
   private readonly fetchImpl;
   private catalogCache;
+  private readonly accountFailures;
   constructor(deps: VercelAdapterDeps);
+  /** Current rotation state for the `/vercel` provider-details command. */
+  accountStatus(): Array<{
+    id: string;
+    label: string;
+    cooldownUntil?: number;
+    reason?: AccountFailureReason;
+  }>;
+  private resolveAccountKeys;
+  private selectAccount;
+  private coolingError;
   providerInfo(provider: string): LlmProviderInfo;
   private catalog;
   listModels(provider: string, signal?: AbortSignal): Promise<readonly LlmModelInfo[]>;

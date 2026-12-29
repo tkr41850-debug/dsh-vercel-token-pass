@@ -164,3 +164,127 @@ test('VercelAdapter explains ZDR refusal errors', async () => {
     return error.code === 'INVALID_REQUEST' && /ZDR/.test(error.message ?? '') && /zdrOverrides/.test(error.message ?? '')
   })
 })
+
+function streamFrom(adapter: VercelAdapter, overrides: Partial<Parameters<VercelAdapter['stream']>[0]> = {}) {
+  return adapter.stream({
+    provider: 'vercel',
+    model: 'deepseek/deepseek-v4.1-flash',
+    messages: [createUserMessage({ source: { kind: 'user' }, content: [{ type: 'text', text: 'hello' }] })],
+    ...overrides,
+  })
+}
+
+test('VercelAdapter rotates to the next account on 429 and reuses the healthy account', async () => {
+  const chatAuths: string[] = []
+  const fetchImpl = async (url: string, init?: RequestInit) => {
+    if (url.endsWith('/models')) return new Response(JSON.stringify(catalogPayload), { status: 200 })
+    const auth = String((init?.headers as Record<string, string>).authorization)
+    chatAuths.push(auth)
+    if (auth === 'Bearer key-a') {
+      return new Response(JSON.stringify({ error: { message: 'Your Vercel Token Pass 5-hour limit is used up. Retry after 2026-12-29T05:00:00Z.', type: 'rate_limit_exceeded' } }), {
+        status: 429,
+        headers: { 'content-type': 'application/json', 'retry-after': '60' },
+      })
+    }
+    return new Response('data: {"choices":[{"delta":{"content":"ok"},"finish_reason":"stop"}]}\n\ndata: [DONE]\n\n', {
+      status: 200,
+      headers: { 'content-type': 'text/event-stream' },
+    })
+  }
+  const config = resolveConfig({
+    apiKey: 'key-a',
+    accounts: [{ label: 'Team B', apiKey: 'key-b' }],
+  })
+  const adapter = new VercelAdapter({ ctx: fakeCtx(), getConfig: () => config, fetchImpl })
+
+  for (let call = 0; call < 2; call += 1) {
+    for await (const _chunk of streamFrom(adapter)) { /* consume */ }
+  }
+  assert.deepEqual(chatAuths, ['Bearer key-a', 'Bearer key-b', 'Bearer key-b'])
+  const statuses = adapter.accountStatus()
+  assert.equal(statuses[0]?.id, 'default')
+  assert.equal(typeof statuses[0]?.cooldownUntil, 'number')
+  assert.equal(statuses[0]?.reason, 'rate-limit')
+  assert.equal(statuses[1]?.cooldownUntil, undefined)
+})
+
+test('VercelAdapter honors activeAccount and modelAccountRules', async () => {
+  const chatAuths: string[] = []
+  const fetchImpl = async (url: string, init?: RequestInit) => {
+    if (url.endsWith('/models')) return new Response(JSON.stringify(catalogPayload), { status: 200 })
+    chatAuths.push(String((init?.headers as Record<string, string>).authorization))
+    return new Response('data: {"choices":[{"delta":{"content":"ok"},"finish_reason":"stop"}]}\n\ndata: [DONE]\n\n', {
+      status: 200,
+      headers: { 'content-type': 'text/event-stream' },
+    })
+  }
+  const ruleConfig = resolveConfig({
+    apiKey: 'key-a',
+    accounts: [{ label: 'Team B', apiKey: 'key-b' }],
+    modelAccountRules: [{ models: ['deepseek/deepseek-v4.1-flash'], account: 'Team B' }],
+  })
+  const ruleAdapter = new VercelAdapter({ ctx: fakeCtx(), getConfig: () => ruleConfig, fetchImpl })
+  for await (const _chunk of streamFrom(ruleAdapter)) { /* consume */ }
+  for await (const _chunk of streamFrom(ruleAdapter, { model: 'zai/glm-5.3' })) { /* consume */ }
+
+  const pinnedConfig = resolveConfig({
+    apiKey: 'key-a',
+    accounts: [{ label: 'Team B', apiKey: 'key-b' }],
+    activeAccount: 'Team B',
+  })
+  const pinnedAdapter = new VercelAdapter({ ctx: fakeCtx(), getConfig: () => pinnedConfig, fetchImpl })
+  for await (const _chunk of streamFrom(pinnedAdapter)) { /* consume */ }
+  assert.deepEqual(chatAuths, ['Bearer key-b', 'Bearer key-a', 'Bearer key-b'])
+})
+
+test('VercelAdapter rotates on Token Pass scope 403 without cooling the scoped account down', async () => {
+  const chatAuths: string[] = []
+  const fetchImpl = async (url: string, init?: RequestInit) => {
+    if (url.endsWith('/models')) return new Response(JSON.stringify(catalogPayload), { status: 200 })
+    const auth = String((init?.headers as Record<string, string>).authorization)
+    const body = JSON.parse(String(init?.body))
+    chatAuths.push(`${auth}:${body.model}`)
+    if (auth === 'Bearer key-a' && body.model !== 'deepseek/deepseek-v4.1-flash') {
+      return new Response(JSON.stringify({ error: { message: 'This API key is scoped to Token Pass and can only be used with Token Pass models.', type: 'no_providers_available' } }), {
+        status: 403,
+        headers: { 'content-type': 'application/json' },
+      })
+    }
+    return new Response('data: {"choices":[{"delta":{"content":"ok"},"finish_reason":"stop"}]}\n\ndata: [DONE]\n\n', {
+      status: 200,
+      headers: { 'content-type': 'text/event-stream' },
+    })
+  }
+  const config = resolveConfig({ apiKey: 'key-a', accounts: [{ label: 'Team B', apiKey: 'key-b' }] })
+  const adapter = new VercelAdapter({ ctx: fakeCtx(), getConfig: () => config, fetchImpl })
+  for await (const _chunk of streamFrom(adapter, { model: 'acme/not-featured' })) { /* consume */ }
+  assert.equal(adapter.accountStatus()[0]?.cooldownUntil, undefined)
+  for await (const _chunk of streamFrom(adapter)) { /* consume */ }
+  assert.deepEqual(chatAuths, [
+    'Bearer key-a:acme/not-featured',
+    'Bearer key-b:acme/not-featured',
+    'Bearer key-a:deepseek/deepseek-v4.1-flash',
+  ])
+})
+
+test('VercelAdapter reports cooling-down when every account is exhausted', async () => {
+  let chatCalls = 0
+  const fetchImpl = async (url: string) => {
+    if (url.endsWith('/models')) return new Response(JSON.stringify(catalogPayload), { status: 200 })
+    chatCalls += 1
+    return new Response(JSON.stringify({ error: { message: 'Your Vercel Token Pass 5-hour limit is used up.', type: 'rate_limit_exceeded' } }), {
+      status: 429,
+      headers: { 'content-type': 'application/json', 'retry-after': '120' },
+    })
+  }
+  const config = resolveConfig({ apiKey: 'key-a', accounts: [{ label: 'Team B', apiKey: 'key-b' }] })
+  const adapter = new VercelAdapter({ ctx: fakeCtx(), getConfig: () => config, fetchImpl })
+  await assert.rejects(async () => {
+    for await (const _chunk of streamFrom(adapter)) { /* consume */ }
+  }, (error: { code?: string; failure?: { status?: number } }) => error.code === 'RATE_LIMIT' && error.failure?.status === 429)
+  assert.equal(chatCalls, 2)
+  await assert.rejects(async () => {
+    for await (const _chunk of streamFrom(adapter)) { /* consume */ }
+  }, (error: { code?: string; message?: string }) => error.code === 'RATE_LIMIT' && /cooling down/.test(error.message ?? ''))
+  assert.equal(chatCalls, 2)
+})

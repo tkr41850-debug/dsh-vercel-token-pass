@@ -11,6 +11,7 @@ Forked and adapted from [`Mars-Sea/dsh-commandcode-provider`](https://github.com
 - **Token Pass featured models only by default**; `visibleModels` selects an explicit picker allowlist and `featuredModelsOnly: false` lists the whole language catalog. Featured models carry a **Token Pass** badge.
 - OpenAI-compatible `POST /v1/chat/completions` streaming with text, reasoning, tool calls, usage and cache accounting; tool parameter schemas are normalized to an object root.
 - Auth from `AI_GATEWAY_API_KEY` (standard or Token Pass-scoped), `VERCEL_OIDC_TOKEN`, or a literal/config `apiKey`; resolved per request.
+- Multiple API keys via `accounts` with reactive rotation on 401/403/429, optional `activeAccount` pinning and per-model `modelAccountRules`.
 - Optional AI Gateway provider routing via `providerOrder` / `providerOnly` (`providerOptions.gateway.order` / `.only`).
 - Optional per-request **Zero Data Retention** via `zdr` and per-model `zdrOverrides`, mapped to `providerOptions.gateway.zeroDataRetention`.
 - `/vercel` slash command reports provider details, credential presence, visible models, ZDR state, routing, documented Token Pass limits and the dashboard link.
@@ -74,7 +75,7 @@ You can also install a tagged release tarball from the GitHub Releases page:
 
 ```sh
 dsh plugin --profile web add \
-  https://github.com/tkr41850-debug/dsh-vercel-token-pass/releases/download/v0.2.0/dsh-vercel-token-pass-0.2.0.tgz
+  https://github.com/tkr41850-debug/dsh-vercel-token-pass/releases/download/v0.3.0/dsh-vercel-token-pass-0.3.0.tgz
 ```
 
 For local development, clone this repository and link the checkout:
@@ -137,6 +138,15 @@ Example row (`cordis.patch.yml`):
   name: "dsh-vercel-token-pass"
   config:
     apiKeyEnv: AI_GATEWAY_API_KEY
+    # accounts:                         # optional additional keys; default key stays first
+    #   - label: Team B
+    #     apiKeyEnv: VERCEL_TEAM_B_KEY
+    #   - label: Team C
+    #     apiKeyEnv: VERCEL_TEAM_C_KEY
+    # activeAccount: VERCEL_TEAM_B_KEY  # optional preferred account; falls back while cooling down
+    # modelAccountRules:                # optional per-model account assignments
+    #   - models: [zai/glm-5.3]
+    #     account: VERCEL_TEAM_B_KEY
     # apiBase: https://ai-gateway.vercel.sh/v1
     # featuredModelsOnly: true
     # visibleModels: [deepseek/deepseek-v4.1-flash, zai/glm-5.3]
@@ -152,6 +162,9 @@ Example row (`cordis.patch.yml`):
 | --- | --- | --- |
 | `apiKeyEnv` | `AI_GATEWAY_API_KEY` | Credential reference resolved per request. |
 | `apiKey` | — | Literal composition-only secret override. |
+| `accounts` | — | Additional credentials (`label`, `apiKeyEnv`, or composition-only `apiKey`); default account stays first. Explicit accounts do not inherit default env fallbacks. |
+| `activeAccount` | — | Preferred account id, `apiKeyEnv`, or label; requests fall back to other usable accounts while it cools down. |
+| `modelAccountRules` | — | `[{ models, account }]`; first matching model rule uses that account while usable, then falls back to rotation. |
 | `apiBase` | `https://ai-gateway.vercel.sh/v1` | Gateway API root; must end in `/v1` (added automatically). |
 | `featuredModelsOnly` | `true` | List only Token Pass featured models unless `visibleModels` is set. |
 | `visibleModels` | — | Explicit picker allowlist; wins over `featuredModelsOnly`, ignored ids are skipped. |
@@ -164,6 +177,12 @@ Example row (`cordis.patch.yml`):
 | `maxOutputTokens` | catalog `max_tokens` | Upper output-token cap. |
 | `modelsCachePath` | — | Optional disk cache of the public catalog; used only when live discovery fails. |
 | `requestTimeoutMs` / `streamIdleTimeoutMs` | `300000` | Header and stream-idle timeouts. |
+
+### Multiple keys and rotation
+
+The default account resolves from `apiKeyEnv` / `AI_GATEWAY_API_KEY` / `VERCEL_OIDC_TOKEN`. Add more keys under `accounts`; they are tried in order after the default. When a key returns `401` (invalid), `403` (quota/allowance), or `429` (rate/quota), the adapter cools that account down and retries the same request with the next usable key. `Retry-After` is honored; fallback cooldowns are 5 minutes for auth, 15 minutes for rate limits, and 1 hour for quota.
+
+Token Pass key-scope `403`s and ZDR refusals are treated as request-level: the next key is tried, but the scoped key is not cooled down and remains available for featured models. `activeAccount` pins a preferred account but falls back while it is cooling; `modelAccountRules` assigns models to an account while usable. If every account is cooling down, requests fail with the next reset time instead of hammering limited keys. Keys from the same Vercel team share one Token Pass allowance, so rotation adds quota only across different teams/accounts or separate AI Gateway budgets.
 
 ## Develop and test
 
@@ -197,14 +216,14 @@ parts Vercel AI Gateway exposes. The full line-by-line mapping is in
 | Usage windows | Reactive error mapping only | Token Pass ($5/month): 5-hour window limited to 20% of monthly allowance plus monthly allowance; Token Pass Plus ($20/month): no 5-hour limit. Vercel defines no weekly window. HTTP `429` (with `Retry-After`) and `403` map to DSH rate-limit/quota errors. |
 | Zero Data Retention (ZDR) | Adapted | `zdr` sends per-request `providerOptions.gateway.zeroDataRetention: true`; `zdrOverrides[model] === false` exempts a model. Team-wide ZDR remains in AI Gateway Settings; Token Pass featured requests already satisfy Vercel ZDR/disallow-prompt-training policies. |
 | Response usage/cache accounting | Adapted | OpenAI-compatible `usage` fields, including prompt-cache and reasoning tokens when returned |
-| Multi-account rotation, browser sign-in | Not applicable | Token Pass allowance is shared per team; keys are created in Vercel's dashboard/CLI |
+| Multi-key rotation | Adapted | `accounts`, `activeAccount`, `modelAccountRules`; reactive retry on 401/403/429 with per-account cooldowns. Browser sign-in remains dashboard/CLI only. Keys on the same team still share one Token Pass allowance. |
 | Custom cost analytics, price snapshots, web-search backend, TUI/Web settings client | Not ported | See audit for reasons; upstream's custom client stack and price tables were Command Code-specific |
 
 Vercel does not document a public REST API for reading Token Pass plan usage, so there is no reliable live 5-hour/monthly quota to display in the plugin. The dashboard Token Pass tab is the source of truth.
 
 ## Limitations
 
-- Command Code–specific features from upstream (account pools, browser sign-in, Command Code plan tiers/deals, live quota dashboards, cost analytics, standalone web-search backend, custom TUI/Web settings client, model snapshot/price sync) are intentionally not part of this fork; see [`docs/FEATURE-AUDIT.md`](docs/FEATURE-AUDIT.md).
+- Command Code–specific features from upstream (browser sign-in, Command Code plan tiers/deals, live quota dashboards, cost analytics, standalone web-search backend, custom TUI/Web settings client, model snapshot/price sync) are intentionally not part of this fork; see [`docs/FEATURE-AUDIT.md`](docs/FEATURE-AUDIT.md).
 - Only the OpenAI-compatible Chat Completions surface is used; Anthropic Messages and OpenAI Responses are not implemented.
 - Model catalog metadata is advisory; `featuredModelsOnly`/`visibleModels` only filter the picker, while exact non-featured model ids can still be routed directly if requested.
 - Live Token Pass plan and 5-hour/monthly usage are not displayed by the plugin because Vercel publishes no public usage API; use the dashboard Token Pass tab and the `/vercel` command's documented limits.

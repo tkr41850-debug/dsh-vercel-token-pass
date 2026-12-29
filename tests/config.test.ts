@@ -1,6 +1,6 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import { normalizeApiBase, resolveApiKey, resolveConfig, zdrModeFor } from '../src/config.ts'
+import { normalizeApiBase, resolveAccountKey, resolveApiKey, resolveConfig, zdrModeFor } from '../src/config.ts'
 
 const originalEnv = {
   AI_GATEWAY_API_KEY: process.env.AI_GATEWAY_API_KEY,
@@ -88,4 +88,70 @@ test('resolveConfig supports ZDR, visible models, and live volatile references',
   assert.equal(live.featuredModelsOnly, false)
   assert.equal(live.zdr, true)
   assert.equal(live.apiKey, 'literal')
+})
+
+test('resolveConfig builds accounts, active account, and model account rules', () => {
+  const config = resolveConfig({
+    apiKeyEnv: 'PRIMARY_KEY',
+    apiKey: 'primary-literal',
+    accounts: [
+      { label: 'Team B', apiKeyEnv: 'SECONDARY_KEY' },
+      { label: 'Literal C', apiKey: 'third-literal' },
+      { label: 'Empty' },
+      { label: 'Duplicate', apiKeyEnv: 'SECONDARY_KEY' },
+    ],
+    activeAccount: 'TEAM_B_REF',
+    modelAccountRules: [
+      { models: ['zai/glm-5.3', ''], account: 'Team B' },
+      { models: ['deepseek/deepseek-v4.1-flash'], account: 'Literal C' },
+      { models: ['unknown/model'], account: 'missing-account' },
+    ],
+  })
+  assert.deepEqual(config.accounts.map((account) => [account.id, account.label]), [
+    ['default', 'Default'],
+    ['SECONDARY_KEY', 'Team B'],
+    ['account-3', 'Literal C'],
+  ])
+  assert.equal(config.accounts[0]?.apiKey, 'primary-literal')
+  assert.equal(config.accounts[0]?.allowFallback, true)
+  assert.equal(config.accounts[1]?.allowFallback, false)
+  // activeAccount resolves by apiKeyEnv, id, or label; unknown ones are ignored.
+  assert.equal(resolveConfig({ accounts: [{ apiKeyEnv: 'SECONDARY_KEY' }], activeAccount: 'SECONDARY_KEY' }).activeAccount, 'SECONDARY_KEY')
+  assert.equal(resolveConfig({ accounts: [{ label: 'Team B', apiKeyEnv: 'SECONDARY_KEY' }], activeAccount: 'Team B' }).activeAccount, 'SECONDARY_KEY')
+  assert.equal(resolveConfig({ apiKeyEnv: 'PRIMARY_KEY', activeAccount: 'PRIMARY_KEY' }).activeAccount, 'default')
+  assert.equal(resolveConfig({ activeAccount: 'missing-account' }).activeAccount, undefined)
+  assert.deepEqual(config.modelAccountRules, [
+    { models: ['zai/glm-5.3'], account: 'SECONDARY_KEY' },
+    { models: ['deepseek/deepseek-v4.1-flash'], account: 'account-3' },
+  ])
+})
+
+test('resolveAccountKey uses fallbacks only for the default account', async () => {
+  const originalPrimary = process.env.PRIMARY_KEY
+  const originalSecondary = process.env.SECONDARY_KEY
+  const originalGateway = process.env.AI_GATEWAY_API_KEY
+  const originalOidc = process.env.VERCEL_OIDC_TOKEN
+  delete process.env.PRIMARY_KEY
+  delete process.env.SECONDARY_KEY
+  process.env.AI_GATEWAY_API_KEY = 'gateway-fallback'
+  try {
+    const config = resolveConfig({
+      apiKeyEnv: 'PRIMARY_KEY',
+      accounts: [{ label: 'Team B', apiKeyEnv: 'SECONDARY_KEY' }, { label: 'Literal C', apiKey: 'third-literal' }],
+    })
+    assert.equal(await resolveAccountKey(noCredentials, config, config.accounts[0]!), 'gateway-fallback')
+    assert.equal(await resolveAccountKey(noCredentials, config, config.accounts[1]!), undefined)
+    assert.equal(await resolveAccountKey(noCredentials, config, config.accounts[2]!), 'third-literal')
+    process.env.SECONDARY_KEY = 'secondary-value'
+    assert.equal(await resolveAccountKey(noCredentials, config, config.accounts[1]!), 'secondary-value')
+    delete process.env.PRIMARY_KEY
+    delete process.env.SECONDARY_KEY
+    delete process.env.AI_GATEWAY_API_KEY
+    if (originalOidc !== undefined) process.env.VERCEL_OIDC_TOKEN = originalOidc
+  } finally {
+    if (originalPrimary === undefined) delete process.env.PRIMARY_KEY; else process.env.PRIMARY_KEY = originalPrimary
+    if (originalSecondary === undefined) delete process.env.SECONDARY_KEY; else process.env.SECONDARY_KEY = originalSecondary
+    if (originalGateway === undefined) delete process.env.AI_GATEWAY_API_KEY; else process.env.AI_GATEWAY_API_KEY = originalGateway
+    if (originalOidc === undefined) delete process.env.VERCEL_OIDC_TOKEN; else process.env.VERCEL_OIDC_TOKEN = originalOidc
+  }
 })

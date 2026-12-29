@@ -7,6 +7,17 @@ test('Config schema defaults apiKeyEnv and accepts provider routing', () => {
   assert.equal(config.apiKeyEnv, 'AI_GATEWAY_API_KEY')
   assert.deepEqual([...config.providerOrder], ['token-pass'])
   assert.equal(config.featuredModelsOnly, false)
+
+  const withAccounts = resolveConfig(Config({
+    accounts: [{ label: 'Team B', apiKeyEnv: 'TEAM_B_KEY' }],
+    activeAccount: 'TEAM_B_KEY',
+    zdr: true,
+    zdrOverrides: { 'zai/glm-5.3': false },
+  }) ?? {})
+  assert.deepEqual(withAccounts.accounts.map((account) => account.id), ['default', 'TEAM_B_KEY'])
+  assert.equal(withAccounts.activeAccount, 'TEAM_B_KEY')
+  assert.equal(withAccounts.zdr, true)
+  assert.deepEqual(withAccounts.zdrOverrides, { 'zai/glm-5.3': false })
 })
 
 test('apply registers the vercel provider adapter and configurable card', () => {

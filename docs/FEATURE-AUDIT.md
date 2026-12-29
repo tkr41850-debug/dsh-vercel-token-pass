@@ -37,16 +37,16 @@ Status legend:
 | 14 | Credential reference (`apiKeyEnv`), DSH credential store, launching environment, literal `apiKey` | Adapted | Resolved per request; order is literal `apiKey`, configured reference, `AI_GATEWAY_API_KEY`, then `VERCEL_OIDC_TOKEN`. |
 | 15 | Official CLI auth file fallback (`~/.commandcode/auth.json`) | Not adapted | Vercel AI Gateway keys are independent of the Vercel CLI login session; no equivalent file is read automatically. Use an API key, OIDC token, or secret literal. |
 | 16 | Browser OAuth sign-in and account enrollment | Not applicable | Vercel keys are created in the dashboard or with `vercel token-pass` / `vercel ai-gateway api-keys create`; there is no equivalent loopback sign-in endpoint. |
-| 17 | Multi-account rotation, pinning, per-model account rules | Not applicable | Token Pass allowance is shared per team, so rotating keys does not create more quota. Multiple keys from one team would still share the same limit. |
+| 17 | Multi-account rotation, pinning, per-model account rules | Adapted | `accounts` adds credentials after the default account; `activeAccount` pins a preferred account (requests fall back while it cools down); `modelAccountRules` routes models to an account while usable. Rotation is reactive on 401/403/429 with per-account cooldowns. Keys may belong to different teams/accounts; keys on the same team still share one Token Pass allowance. |
 | 18 | Account status, quota reports (`/alpha/whoami`, `/alpha/usage/summary`, `/alpha/billing/credits`) | Dashboard / external | Vercel's **Token Pass** tab exposes monthly allowance, 5-hour window usage and UTC reset times. No documented public API exists for reading Token Pass plan usage. |
 | 19 | API key validation / account onboarding flows | Partial | Missing credentials and HTTP 401 are classified as DSH credential/auth errors; provider-side key creation remains in Vercel's dashboard/CLI. |
-| 20 | Multiple credential formats and rotation-safe request retry | Not applicable | One Vercel credential is active per request; DSH's normal retry handling applies after retryable provider errors. |
+| 20 | Multiple credential formats and rotation-safe request retry | Adapted | Each account resolves its own literal key or credential reference; the adapter retries the same request on the next usable account after a credential/rate/quota rejection and reports all-cooling-down with the next reset. Explicit accounts do not inherit the default env fallbacks. |
 
 ## Plan, usage and ZDR details
 
 | # | Upstream Command Code feature | Status | Vercel adaptation / reason |
 | --- | --- | --- | --- |
-| 21 | `/commandcode` usage command | Partial | `/vercel` reports route, API base, credential presence, visible-model count, ZDR state, provider routing, documented Token Pass limits and dashboard link. It cannot show live allowance because Vercel publishes no usage API. |
+| 21 | `/commandcode` usage command | Partial | `/vercel` reports route, API base, configured-account count, account ids/labels and cooldown state, visible-model count, ZDR state, provider routing, documented Token Pass limits and dashboard link. It cannot show live allowance because Vercel publishes no usage API. |
 | 22 | Account usage card, sidebar quota card, refresh loops | Not ported | Dependent on the unavailable live usage API and upstream's browser client/Remote stack. |
 | 23 | Plan status, 5-hour, weekly and monthly meters | Partial | Only reactive limit handling is possible: 429 for the 5-hour window (with `Retry-After`) and 403 for monthly/scope limits. Vercel defines no weekly window; the 5-hour window applies to Token Pass ($5/month), not Token Pass Plus ($20/month). |
 | 24 | ZDR toggle and per-model exceptions (`zdr`, `zdrOverrides`) | Adapted | `zdr: true` sends `providerOptions.gateway.zeroDataRetention: true`; `zdrOverrides[model] === false` omits it for that model. Matches upstream's "only false exempts" rule. |
@@ -73,6 +73,51 @@ Status legend:
 | 40 | Request routing (`providerOrder`, `providerOnly`) | Adapted | Emitted as `providerOptions.gateway.order` / `.only`. |
 | 41 | Volatile/live settings updates | Adapted | Config fields are marked volatile and unwrapped per request, so saved profile settings reach the next request without a restart. `apiKey` stays composition-only. |
 
+## Multi-key rotation behavior
+
+Multiple credentials are configured as additional accounts after the default
+credential:
+
+```yaml
+llm-vercel:
+  apiKeyEnv: AI_GATEWAY_API_KEY       # default account
+  activeAccount: TEAM_B_KEY           # optional preferred account
+  accounts:
+    - label: Team B
+      apiKeyEnv: TEAM_B_KEY
+    - label: Team C
+      apiKeyEnv: TEAM_C_KEY
+  modelAccountRules:                  # optional, first matching rule wins
+    - models: [zai/glm-5.3]
+      account: TEAM_B_KEY
+```
+
+- The default account is always first. Additional accounts are resolved by their
+  own literal `apiKey` or `apiKeyEnv`; explicit accounts do not inherit
+  `AI_GATEWAY_API_KEY`/`VERCEL_OIDC_TOKEN` fallbacks.
+- `activeAccount` prefers one account, but requests fall back to other usable
+  accounts while it is cooling down and return to it once its cooldown expires.
+- `modelAccountRules` routes matching model ids to their assigned account while
+  it is usable, then falls back to normal rotation.
+- On HTTP `401` (invalid key), `403` quota/allowance errors, or `429` rate/quota
+  errors, the adapter cools that account down and retries the same request with
+  the next usable account. `Retry-After` is honored when present; defaults are
+  5 minutes for auth, 15 minutes for rate limits, and 1 hour for quota.
+- Token Pass key-scope `403` errors (for example a Token Pass-scoped key used on a
+  non-featured model) and ZDR refusals are request-level: the adapter tries the
+  next key for that request but does not cool the scoped key down, so it remains
+  usable for featured models.
+- If every account is cooling down, the next request fails immediately with a
+  `RATE_LIMIT`/`QUOTA`/`AUTH` error naming the next available account and reset
+  time instead of hammering limited keys. Replacing a credential under the same
+  reference clears its cooldown on the next resolution.
+- Keys from the same Vercel team share that team's Token Pass allowance; rotation
+  is useful across different teams/accounts, separate AI Gateway budgets, or
+  keys with different Token Pass scopes. It does not create extra allowance on a
+  single team.
+- `/vercel` lists configured accounts and any active cooldowns. There is still no
+  live plan/quota API, so rotation is reactive rather than pre-emptive.
+
 ## Web search, UI and operations
 
 | # | Upstream Command Code feature | Status | Vercel adaptation / reason |
@@ -87,7 +132,7 @@ Status legend:
 
 ## Deliberate non-parity summary
 
-1. **No multi-account rotation / OAuth sign-in** — Vercel Token Pass is team-scoped and has no matching account API or loopback sign-in flow.
+1. **No browser OAuth sign-in or provider-side account usage API** — Vercel keys come from the dashboard/CLI and Token Pass usage is visible in the dashboard; multi-key rotation is implemented reactively using configured keys.
 2. **No live 5-hour/monthly quota panel** — Vercel documents no public API for Token Pass usage; the dashboard Token Pass tab is authoritative. The plugin handles 429/403 reactively and documents the limits.
 3. **No weekly quota** — Vercel's Token Pass docs define a 5-hour window (Token Pass $5 tier only) and a monthly allowance, not a weekly window.
 4. **No standalone DSH web-search backend** — Vercel search is a model-side tool, not a standalone search endpoint.

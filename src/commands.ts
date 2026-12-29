@@ -7,7 +7,7 @@
  */
 import type { Context } from '@deepseek-ai/cordis'
 import type { CommandDefinition } from '@deepseek-ai/dsh-commands'
-import { DISPLAY_NAME, PROVIDER, resolveApiKey, type ResolvedConfig } from './config.ts'
+import { DISPLAY_NAME, PROVIDER, resolveAccountKey, type ResolvedConfig } from './config.ts'
 import type { VercelAdapter } from './adapter.ts'
 
 export const TOKEN_PASS_DASHBOARD_URL = 'https://vercel.com/d?to=%2F%5Bteam%5D%2F%7E%2Fai-gateway%2Ftoken-pass'
@@ -26,13 +26,15 @@ export function commandDefinition(deps: VercelCommandDeps): CommandDefinition {
     handler: async () => {
       try {
         const config = deps.config()
-        let credential = 'missing'
-        try {
-          await resolveApiKey(deps.ctx, config)
-          credential = 'configured'
-        } catch {
-          credential = 'missing'
+        let configuredAccounts = 0
+        for (const account of config.accounts) {
+          try {
+            if (await resolveAccountKey(deps.ctx, config, account) !== undefined) configuredAccounts += 1
+          } catch {
+            // An unreadable credential leaves this account unconfigured for the status report.
+          }
         }
+        const credential = configuredAccounts > 0 ? 'configured' : 'missing'
         let modelCount: number | undefined
         try {
           modelCount = (await deps.adapter.listModels(PROVIDER)).length
@@ -40,11 +42,18 @@ export function commandDefinition(deps: VercelCommandDeps): CommandDefinition {
           modelCount = undefined
         }
         const exemptions = Object.entries(config.zdrOverrides).filter(([, value]) => value === false).map(([id]) => id)
+        const accountStatuses = deps.adapter.accountStatus()
+        const accountLine = accountStatuses.map((account) => {
+          if (account.cooldownUntil === undefined) return `${account.id}(${account.label})`
+          return `${account.id}(${account.label}, cooling until ${new Date(account.cooldownUntil).toISOString()}: ${account.reason})`
+        }).join(', ')
         const lines = [
           DISPLAY_NAME,
           `Provider route: ${PROVIDER}`,
           `API base: ${config.apiBase}`,
-          `Credential: ${credential} (reference ${config.apiKeyEnv}; fallback VERCEL_OIDC_TOKEN)`,
+          `Credential: ${credential} (${configuredAccounts}/${config.accounts.length} accounts configured; reference ${config.apiKeyEnv}; fallback VERCEL_OIDC_TOKEN)`,
+          `Accounts: ${accountStatuses.length}${config.activeAccount === undefined ? ' (automatic rotation)' : ` (preferred ${config.activeAccount})`}${accountLine === '' ? '' : `: ${accountLine}`}`,
+          `Model account rules: ${config.modelAccountRules.length}`,
           `Models: ${modelCount === undefined ? 'unavailable' : `${modelCount} visible`} (${config.visibleModels.length > 0 ? `${config.visibleModels.length} explicit visibleModels` : config.featuredModelsOnly ? 'Token Pass featured only' : 'full language catalog'})`,
           `ZDR: ${config.zdr ? `on${exemptions.length > 0 ? ` (exempt: ${exemptions.join(', ')})` : ''}` : 'off; Token Pass featured requests already satisfy Vercel ZDR and disallow-prompt-training policies'}`,
           `Provider routing: order=${config.providerOrder.length > 0 ? config.providerOrder.join(',') : '(default)'}; only=${config.providerOnly.length > 0 ? config.providerOnly.join(',') : '(default)'}`,
