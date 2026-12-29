@@ -34,6 +34,7 @@ import { applyCommands, TOKEN_PASS_DASHBOARD_URL } from './commands.ts'
 import { buildChatRequestBody } from './request.ts'
 import { messagesToOpenAI, toolsToOpenAI } from './messages.ts'
 import { streamOpenAIChunks } from './stream.ts'
+import { applyUsageRemote } from './usage-remote.ts'
 
 export {
   Config,
@@ -85,6 +86,7 @@ export function apply(ctx: Context, config: Config = {}): void {
     },
   ])
   ctx.llm.registerAdapter([PROVIDER], adapter)
+  applyUsageRemote(ctx, { credits: () => adapter.accountCredits() })
   ctx.inject(['settings'], (settingsCtx) => {
     settingsCtx.effect(() => {
       const settings = (settingsCtx as unknown as {

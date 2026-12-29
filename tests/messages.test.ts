@@ -149,3 +149,28 @@ test('toolsToOpenAI normalizes non-object root schemas', () => {
   assert.equal((tools[2]!.function.parameters as { type?: string }).type, 'object')
   assert.equal((tools[2]!.function.parameters as { additionalProperties?: boolean }).additionalProperties, true)
 })
+
+test('buildChatRequestBody maps provider sort, caching, session affinity and reporting metadata', async () => {
+  const body = await buildChatRequestBody({
+    model: 'deepseek/deepseek-v4.1-flash',
+    messages: [createUserMessage({ source: { kind: 'user' }, content: [{ type: 'text', text: 'hello' }] })],
+    sessionId: 'session-123',
+    config: resolveConfig({
+      providerSort: 'ttft',
+      caching: 'auto',
+      sessionAffinity: false,
+      reportingUser: 'user-7',
+      reportingTags: ['team:core', 'env:prod'],
+    }),
+  })
+  assert.deepEqual(body.providerOptions, {
+    gateway: {
+      sort: 'ttft',
+      caching: 'auto',
+      sessionId: 'session-123',
+      sessionAffinity: false,
+      user: 'user-7',
+      tags: ['team:core', 'env:prod'],
+    },
+  })
+})

@@ -33,13 +33,16 @@ test('apply registers the vercel provider adapter and configurable card', () => 
       registerAdapter: (providers: string[], adapter: { providerInfo: (provider: string) => unknown }) => { adapters.push({ providers, adapter }); return { dispose() {} } },
     },
     logger: { info() {} },
-    inject: (_deps: string[], callback: (ctx: unknown) => void) => {
-      callback({
-        commands: { register: (definition: unknown) => { commands.push(definition); return () => {} } },
-        effect: (_fn: () => () => void) => () => {},
-        settings: { configure: () => () => {} },
-        fiber: {},
-      })
+    inject: (deps: string[], callback: (ctx: unknown) => void) => {
+      if (deps.includes('commands')) {
+        callback({ commands: { register: (definition: unknown) => { commands.push(definition); return () => {} } } })
+      } else if (deps.includes('settings')) {
+        callback({
+          effect: (_fn: () => () => void) => () => {},
+          settings: { configure: () => () => {} },
+          fiber: {},
+        })
+      }
     },
   }
   apply(ctx as never, { apiKeyEnv: 'AI_GATEWAY_API_KEY' })

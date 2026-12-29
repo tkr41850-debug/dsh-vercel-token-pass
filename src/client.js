@@ -49,6 +49,53 @@ window.__ModuleLoader__.load({
       labelSaved: "Label saved.",
       errorFallback: "The Vercel AI Gateway settings request failed.",
       saveFailed: "Save failed.",
+      usageLoading: "Loading account usage…",
+      usageNoKey: "No API key is configured; usage is not queried.",
+      usageUnavailable: "Usage unavailable: ",
+      tokenPassRemaining: "Token Pass remaining",
+      tokenPassInactive: "No active Token Pass",
+      windowTitle: "5-hour window",
+      gatewayBalance: "AI Gateway credits",
+      gatewayTotalUsed: "Total used",
+      resets: "Resets ",
+      modelDisplay: "Model display",
+      featuredOnly: "Show featured Token Pass models only",
+      visibleModels: "Visible models",
+      visibleModelsPlaceholder: "One model id per line; leave empty to use the featured filter",
+      modelNames: "Model display names",
+      modelNamesPlaceholder: "model-id=Display name",
+      contextTitle: "Context",
+      contextWindow: "Global context window",
+      contextWindowOverrides: "Per-model context windows",
+      maxOutputTokens: "Max output tokens",
+      advancedTitle: "Advanced",
+      apiBase: "API base URL",
+      providerOrder: "Provider order",
+      providerOnly: "Provider allowlist",
+      providerPlaceholder: "Comma-separated provider slugs",
+      providerSort: "Provider sort",
+      providerSortDefault: "Gateway default",
+      sortCost: "Lowest cost",
+      sortTtft: "Fastest first token",
+      sortTps: "Highest throughput",
+      sessionAffinity: "Sticky session affinity",
+      caching: "Caching",
+      cachingDefault: "Off / gateway default",
+      cachingAuto: "Auto",
+      reportingUser: "Reporting user",
+      reportingTags: "Reporting tags",
+      zdr: "Require zero data retention",
+      zdrOverrides: "ZDR exceptions (model=false)",
+      requestTimeoutMs: "Request timeout (ms)",
+      streamIdleTimeoutMs: "Stream idle timeout (ms)",
+      modelsCachePath: "Model cache path",
+      saveSection: "Save",
+      modelSaved: "Model display saved.",
+      contextSaved: "Context settings saved.",
+      advancedSaved: "Advanced settings saved.",
+      invalidNumber: "Enter a positive whole number.",
+      invalidMap: "Use one model=value pair per line.",
+      usageNote: "Credits and Token Pass figures are read from Vercel's /v1/credits using each account's key.",
     };
     const ZH = {
       nav: "Vercel AI Gateway",
@@ -91,6 +138,53 @@ window.__ModuleLoader__.load({
       labelSaved: "标签已保存。",
       errorFallback: "Vercel AI Gateway 设置请求失败。",
       saveFailed: "保存失败。",
+      usageLoading: "正在加载账户用量…",
+      usageNoKey: "尚未配置 API 密钥，不会查询用量。",
+      usageUnavailable: "用量不可用：",
+      tokenPassRemaining: "Token Pass 剩余额度",
+      tokenPassInactive: "未启用 Token Pass",
+      windowTitle: "5 小时窗口",
+      gatewayBalance: "AI Gateway 余额",
+      gatewayTotalUsed: "累计已用",
+      resets: "重置时间 ",
+      modelDisplay: "模型显示",
+      featuredOnly: "仅显示 Token Pass 精选模型",
+      visibleModels: "可见模型",
+      visibleModelsPlaceholder: "每行一个模型 ID；留空则使用精选模型过滤",
+      modelNames: "模型显示名称",
+      modelNamesPlaceholder: "模型ID=显示名称",
+      contextTitle: "上下文",
+      contextWindow: "全局上下文窗口",
+      contextWindowOverrides: "按模型覆盖上下文窗口",
+      maxOutputTokens: "最大输出 token",
+      advancedTitle: "高级",
+      apiBase: "API 基础地址",
+      providerOrder: "提供商顺序",
+      providerOnly: "提供商白名单",
+      providerPlaceholder: "以逗号分隔的提供商 slug",
+      providerSort: "提供商排序",
+      providerSortDefault: "网关默认",
+      sortCost: "成本最低",
+      sortTtft: "首 token 最快",
+      sortTps: "吞吐最高",
+      sessionAffinity: "会话粘性（会话亲和）",
+      caching: "缓存",
+      cachingDefault: "关闭 / 网关默认",
+      cachingAuto: "自动",
+      reportingUser: "报表用户",
+      reportingTags: "报表标签",
+      zdr: "要求零数据保留",
+      zdrOverrides: "ZDR 例外（模型=false）",
+      requestTimeoutMs: "请求超时（毫秒）",
+      streamIdleTimeoutMs: "流空闲超时（毫秒）",
+      modelsCachePath: "模型缓存路径",
+      saveSection: "保存",
+      modelSaved: "模型显示已保存。",
+      contextSaved: "上下文设置已保存。",
+      advancedSaved: "高级设置已保存。",
+      invalidNumber: "请输入正整数。",
+      invalidMap: "每行使用一个 模型=值 对。",
+      usageNote: "额度与 Token Pass 数据通过各账户密钥从 Vercel /v1/credits 读取。",
     };
 
     const CSS = `
@@ -122,6 +216,18 @@ window.__ModuleLoader__.load({
 .vp-group{display:flex;flex-direction:column;gap:8px}
 .vp-add{display:flex;flex-direction:column;gap:10px}
 .vp-footerNote{color:var(--dsw-alias-label-tertiary);font-size:12px}
+.vp-usage{display:flex;flex-direction:column;gap:6px;padding-top:2px}
+.vp-usageRow{display:flex;align-items:baseline;justify-content:space-between;gap:12px;font-size:12px;line-height:18px}
+.vp-usageLabel{color:var(--dsw-alias-label-tertiary)}
+.vp-usageValue{font-variant-numeric:tabular-nums}
+.vp-usageReset{color:var(--dsw-alias-label-tertiary);font-size:11px;line-height:16px}
+.vp-formGrid{display:grid;grid-template-columns:minmax(0,1fr);gap:10px}
+.vp-check{display:flex;align-items:center;gap:8px;font-size:12px;color:var(--dsw-alias-label-primary)}
+.vp-check input{accent-color:var(--dsw-alias-state-business-primary)}
+.vp-textarea{box-sizing:border-box;width:100%;min-height:70px;padding:8px 10px;border:.5px solid var(--dsw-alias-border-l4);border-radius:10px;background:var(--dsw-alias-bg-layer-2,var(--dsw-alias-bg-layer-1));color:var(--dsw-alias-label-primary);font:inherit;font-size:12px;line-height:18px;resize:vertical}
+.vp-textarea:focus-visible{border-color:var(--dsw-alias-state-business-primary);outline:none}
+.vp-textarea:disabled{opacity:.5}
+.vp-sectionHead{display:flex;align-items:center;justify-content:space-between;gap:8px}
 `;
 
     function errorText(error) {
@@ -135,6 +241,158 @@ window.__ModuleLoader__.load({
     }
     function text(value) {
       return typeof value === "string" ? value.trim() : "";
+    }
+    const USAGE_PACKAGE = "dsh-vercel-token-pass";
+    const USAGE_SERVICE = "vercelUsage";
+    const USAGE_NAMESPACE = "vercel";
+    const CREDITS_ENDPOINT = "vercel/credits";
+
+    function requireObject(value, field) {
+      if (typeof value !== "object" || value === null || Array.isArray(value)) {
+        throw new TypeError(`vercel/credits result: invalid ${field}`);
+      }
+      return value;
+    }
+    function requireString(source, key, field) {
+      if (typeof source[key] !== "string") throw new TypeError(`vercel/credits result: invalid ${field}`);
+      return source[key];
+    }
+    function requireBoolean(source, key, field) {
+      if (typeof source[key] !== "boolean") throw new TypeError(`vercel/credits result: invalid ${field}`);
+      return source[key];
+    }
+    function optionalString(source, key, field) {
+      return source[key] === undefined ? undefined : requireString(source, key, field);
+    }
+    function nullableString(source, key, field) {
+      const value = source[key];
+      return value === null || value === undefined ? null : requireString(source, key, field);
+    }
+    function parseCreditsPayload(value, field) {
+      const source = requireObject(value, field);
+      const rawPass = source.tokenPass;
+      let tokenPass = null;
+      if (rawPass !== null && rawPass !== undefined) {
+        const pass = requireObject(rawPass, `${field}.tokenPass`);
+        const rawWindow = pass.window;
+        let window = null;
+        if (rawWindow !== null && rawWindow !== undefined) {
+          const row = requireObject(rawWindow, `${field}.tokenPass.window`);
+          window = {
+            limit: requireString(row, "limit", `${field}.tokenPass.window.limit`),
+            used: requireString(row, "used", `${field}.tokenPass.window.used`),
+            startedAt: nullableString(row, "startedAt", `${field}.tokenPass.window.startedAt`),
+            resetsAt: nullableString(row, "resetsAt", `${field}.tokenPass.window.resetsAt`),
+          };
+        }
+        tokenPass = {
+          remaining: nullableString(pass, "remaining", `${field}.tokenPass.remaining`),
+          resetsAt: nullableString(pass, "resetsAt", `${field}.tokenPass.resetsAt`),
+          window,
+        };
+      }
+      return {
+        balance: requireString(source, "balance", `${field}.balance`),
+        totalUsed: requireString(source, "totalUsed", `${field}.totalUsed`),
+        tokenPass,
+      };
+    }
+    function parseCreditsResult(value) {
+      const result = requireObject(requireObject(value, "result").result, "result");
+      if (!Array.isArray(result.accounts)) throw new TypeError("vercel/credits result: invalid accounts");
+      const accounts = result.accounts.map((entry) => {
+        const source = requireObject(entry, "account");
+        const account = {
+          id: requireString(source, "id", "account.id"),
+          label: requireString(source, "label", "account.label"),
+          configured: requireBoolean(source, "configured", "account.configured"),
+        };
+        if (source.credits !== undefined) account.credits = parseCreditsPayload(source.credits, "account.credits");
+        const error = optionalString(source, "error", "account.error");
+        if (error !== undefined) account.error = error;
+        return account;
+      });
+      if (typeof result.fetchedAt !== "number" || !Number.isFinite(result.fetchedAt)) {
+        throw new TypeError("vercel/credits result: invalid fetchedAt");
+      }
+      const report = { accounts, fetchedAt: result.fetchedAt };
+      const error = optionalString(result, "error", "error");
+      if (error !== undefined) report.error = error;
+      return report;
+    }
+    function makeStrictCodec(typeSymbol, schema) {
+      return { mode: "strict", typeSymbol, create: () => schema };
+    }
+    function makeRemoteDescriptor(endpoint, method, typeSymbol, schema) {
+      return {
+        id: `${USAGE_PACKAGE}#${endpoint}`,
+        service: USAGE_SERVICE,
+        namespace: USAGE_NAMESPACE,
+        method,
+        invocation: { kind: "direct" },
+        parameters: [],
+        result: makeStrictCodec(typeSymbol, schema),
+      };
+    }
+    const CREDITS_REMOTE_CONTRIBUTION = {
+      package: USAGE_PACKAGE,
+      descriptors: [
+        makeRemoteDescriptor(CREDITS_ENDPOINT, "credits", `${USAGE_PACKAGE}#VercelCreditsReport`, { parse: parseCreditsResult }),
+      ],
+    };
+
+    function formatAmount(value) {
+      if (value === null || value === undefined || value === "") return "—";
+      const amount = Number(value);
+      return Number.isFinite(amount) ? `$${amount.toFixed(2)}` : String(value);
+    }
+    function formatReset(value) {
+      if (!value) return "—";
+      const date = new Date(value);
+      if (Number.isNaN(date.getTime())) return value;
+      return date.toLocaleString(undefined, { month: "short", day: "numeric", hour: "2-digit", minute: "2-digit" });
+    }
+    function serializeList(value) {
+      return Array.isArray(value) ? value.join("\n") : "";
+    }
+    function serializePairs(value, separator) {
+      if (typeof value !== "object" || value === null || Array.isArray(value)) return "";
+      return Object.entries(value).map(([key, entry]) => `${key}${separator}${String(entry)}`).join("\n");
+    }
+    function parseListText(value) {
+      return String(value ?? "").split(/[\n,]+/).map((entry) => entry.trim()).filter((entry) => entry !== "");
+    }
+    function parsePairLines(value, separator, parseValue, errorMessage) {
+      const out = {};
+      for (const rawLine of String(value ?? "").split(/\r?\n/)) {
+        const line = rawLine.trim();
+        if (line === "") continue;
+        const at = line.indexOf(separator);
+        if (at <= 0 || at === line.length - 1) throw new Error(errorMessage);
+        const key = line.slice(0, at).trim();
+        const parsed = parseValue(line.slice(at + 1).trim());
+        if (key === "" || parsed === undefined) throw new Error(errorMessage);
+        out[key] = parsed;
+      }
+      return out;
+    }
+    function parseOptionalInt(value) {
+      const clean = String(value ?? "").trim();
+      if (clean === "") return undefined;
+      const number = Number(clean);
+      if (!Number.isInteger(number) || number <= 0) throw new Error("Enter a positive whole number.");
+      return number;
+    }
+    function parsePositiveInt(value, errorMessage) {
+      const number = Number(String(value ?? "").trim());
+      if (!Number.isInteger(number) || number <= 0) throw new Error(errorMessage);
+      return number;
+    }
+    function parseBooleanText(value, errorMessage) {
+      const clean = String(value ?? "").trim().toLowerCase();
+      if (clean === "true") return true;
+      if (clean === "false") return false;
+      throw new Error(errorMessage);
     }
     function rawAccounts(value) {
       const raw = record(value).accounts;
@@ -176,7 +434,7 @@ window.__ModuleLoader__.load({
         index += 1;
       }
     }
-    function createApi(settingsRemote, credentialsRemote) {
+    function createApi(settingsRemote, credentialsRemote, getUsageNamespace, getUsageMountError) {
       async function readRow() {
         const response = await settingsRemote.describe();
         if (!response?.ok) throw new Error(response?.error?.message ?? "Unable to read provider settings.");
@@ -344,7 +602,38 @@ window.__ModuleLoader__.load({
         }
         await mutate([op], data.revision);
       }
-      return { load, saveKey, clearKey, addAccount, renameAccount, removeAccount, setActiveAccount };
+      async function fetchCredits() {
+        const namespace = getUsageNamespace();
+        if (!namespace || typeof namespace.credits !== "function") {
+          return {
+            ok: false,
+            error: { message: getUsageMountError() || "The Vercel usage remote is not connected." },
+          };
+        }
+        try {
+          const response = await namespace.credits();
+          if (!response?.ok) {
+            return {
+              ok: false,
+              error: { message: response?.error?.message || "The Vercel usage request failed." },
+            };
+          }
+          return response;
+        } catch (error) {
+          return { ok: false, error: { message: errorText(error) } };
+        }
+      }
+      async function saveFields(patch) {
+        const data = await load();
+        if (!data.writable) throw new Error("The settings document is read-only in this profile.");
+        const ops = [];
+        for (const [key, value] of Object.entries(patch)) {
+          if (value === undefined) ops.push({ op: "unset", path: [key] });
+          else ops.push({ op: "set", path: [key], value });
+        }
+        await mutate(ops, data.revision);
+      }
+      return { load, saveKey, clearKey, addAccount, renameAccount, removeAccount, setActiveAccount, fetchCredits, saveFields };
     }
 
     function VercelNavGlyph({ size = 16 }) {
@@ -364,6 +653,8 @@ window.__ModuleLoader__.load({
       const [labelDrafts, setLabelDrafts] = useState({});
       const [addLabel, setAddLabel] = useState("");
       const [addKey, setAddKey] = useState("");
+      const [credits, setCredits] = useState({ status: "idle" });
+      const [fieldDrafts, setFieldDrafts] = useState({});
       const alive = useRef(true);
       const refresh = useCallback(async () => {
         try {
@@ -371,6 +662,15 @@ window.__ModuleLoader__.load({
           if (!alive.current) return;
           setState(next);
           setError("");
+          setCredits((current) => ({ ...current, status: "loading" }));
+          try {
+            const usage = await api.fetchCredits();
+            if (!alive.current) return;
+            if (usage?.ok) setCredits({ status: "ready", report: usage.value });
+            else setCredits({ status: "error", error: usage?.error?.message || t("usageUnavailable") });
+          } catch (caught) {
+            if (alive.current) setCredits({ status: "error", error: errorText(caught) });
+          }
         } catch (caught) {
           if (!alive.current) return;
           setError(errorText(caught) || t("errorFallback"));
@@ -416,6 +716,115 @@ window.__ModuleLoader__.load({
         return active;
       })();
       const showAccountSecretNote = state && !state.canRewriteAccounts;
+      const effective = state?.value ?? {};
+      const currentTextField = (key) => {
+        if (fieldDrafts[key] !== undefined) return String(fieldDrafts[key]);
+        const value = effective[key];
+        return typeof value === "string" || typeof value === "number" ? String(value) : "";
+      };
+      const currentListField = (key) => fieldDrafts[key] !== undefined
+        ? String(fieldDrafts[key])
+        : serializeList(effective[key]);
+      const currentPairField = (key, separator) => fieldDrafts[key] !== undefined
+        ? String(fieldDrafts[key])
+        : serializePairs(effective[key], separator);
+      const currentBoolField = (key, fallback) => {
+        if (fieldDrafts[key] !== undefined) return fieldDrafts[key] === true;
+        const value = effective[key];
+        return typeof value === "boolean" ? value : fallback;
+      };
+      const setField = (key, value) => setFieldDrafts((current) => ({ ...current, [key]: value }));
+      const clearFields = (keys) => setFieldDrafts((current) => {
+        const next = { ...current };
+        for (const key of keys) delete next[key];
+        return next;
+      });
+      const saveSection = (keys, messageKey, build) => {
+        let patch;
+        try {
+          patch = build();
+        } catch (caught) {
+          setError(errorText(caught));
+          return;
+        }
+        void run(async () => {
+          await api.saveFields(patch);
+          clearFields(keys);
+        }, t(messageKey));
+      };
+      const usageRow = (label, value, reset) => [
+        h("div", { className: "vp-usageRow", key: `${label}-value` },
+          h("span", { className: "vp-usageLabel" }, label),
+          h("span", { className: "vp-usageValue" }, value)),
+        reset ? h("div", { className: "vp-usageReset", key: `${label}-reset` }, `${t("resets")}${formatReset(reset)}`) : null,
+      ];
+      const renderUsage = (account) => {
+        if (!account.configured) return h("p", { className: "vp-hint" }, t("usageNoKey"));
+        if (credits.status === "loading" && credits.report === undefined && credits.error === undefined) {
+          return h("p", { className: "vp-hint" }, t("usageLoading"));
+        }
+        const entry = credits.status === "ready"
+          ? credits.report?.accounts?.find((candidate) => candidate.id === account.id)
+          : undefined;
+        if (entry?.error) return h("p", { className: "vp-hint" }, `${t("usageUnavailable")}${entry.error}`);
+        const value = entry?.credits;
+        if (!value) {
+          if (credits.status === "error") return h("p", { className: "vp-hint" }, `${t("usageUnavailable")}${credits.error}`);
+          return null;
+        }
+        const parts = [];
+        if (value.tokenPass !== null) {
+          parts.push(...usageRow(t("tokenPassRemaining"), formatAmount(value.tokenPass.remaining), value.tokenPass.resetsAt).filter(Boolean));
+          if (value.tokenPass.window !== null) {
+            parts.push(...usageRow(t("windowTitle"), `${formatAmount(value.tokenPass.window.used)} / ${formatAmount(value.tokenPass.window.limit)}`, value.tokenPass.window.resetsAt).filter(Boolean));
+          }
+        } else {
+          parts.push(h("p", { className: "vp-hint", key: "no-token-pass" }, t("tokenPassInactive")));
+        }
+        parts.push(...usageRow(t("gatewayBalance"), formatAmount(value.balance)).filter(Boolean));
+        parts.push(...usageRow(t("gatewayTotalUsed"), formatAmount(value.totalUsed)).filter(Boolean));
+        return h("div", { className: "vp-usage" }, parts);
+      };
+      const textField = (key, labelKey, placeholder) => h("div", { className: "vp-field" },
+        h("span", { className: "vp-fieldLabel" }, t(labelKey)),
+        h("input", {
+          className: "vp-input", type: "text", value: currentTextField(key), placeholder: placeholder ?? "", disabled,
+          "aria-label": t(labelKey),
+          onChange: (event) => setField(key, event.target.value),
+        }));
+      const numberField = (key, labelKey) => h("div", { className: "vp-field" },
+        h("span", { className: "vp-fieldLabel" }, t(labelKey)),
+        h("input", {
+          className: "vp-input", type: "number", min: 1, value: currentTextField(key), disabled,
+          "aria-label": t(labelKey),
+          onChange: (event) => setField(key, event.target.value),
+        }));
+      const listField = (key, labelKey, placeholder) => h("div", { className: "vp-field" },
+        h("span", { className: "vp-fieldLabel" }, t(labelKey)),
+        h("input", {
+          className: "vp-input", type: "text", value: currentListField(key), placeholder: placeholder ?? "", disabled,
+          "aria-label": t(labelKey),
+          onChange: (event) => setField(key, event.target.value),
+        }));
+      const textareaField = (key, labelKey, placeholderKey, valueOf) => h("div", { className: "vp-field" },
+        h("span", { className: "vp-fieldLabel" }, t(labelKey)),
+        h("textarea", {
+          className: "vp-textarea", value: valueOf(key), placeholder: t(placeholderKey), disabled,
+          "aria-label": t(labelKey),
+          onChange: (event) => setField(key, event.target.value),
+        }));
+      const selectField = (key, labelKey, options) => h("div", { className: "vp-field" },
+        h("span", { className: "vp-fieldLabel" }, t(labelKey)),
+        h("select", {
+          className: "vp-select", value: currentTextField(key), disabled, "aria-label": t(labelKey),
+          onChange: (event) => setField(key, event.target.value),
+        }, options.map(([value, key2]) => h("option", { key: value, value }, t(key2)))));
+      const checkField = (key, labelKey, fallback) => h("label", { className: "vp-check" },
+        h("input", {
+          type: "checkbox", checked: currentBoolField(key, fallback), disabled,
+          onChange: (event) => setField(key, event.target.checked),
+        }),
+        h("span", null, t(labelKey)));
       const renderAccount = (account) => {
         const keyDraft = keyDrafts[account.key] ?? "";
         return h("div", { className: "vp-card", key: account.key },
@@ -467,6 +876,7 @@ window.__ModuleLoader__.load({
                         },
                       }, t("clearKey"))
                     : null)),
+          renderUsage(account),
           account.source !== ""
             ? h("p", { className: "vp-hint" }, account.source === "env" ? t("sourceEnv") : account.source === "file" ? t("sourceFile") : account.source)
             : null,
@@ -505,6 +915,103 @@ window.__ModuleLoader__.load({
             h("p", { className: "vp-hint" }, t("activeHint"))),
           state.accounts.map(renderAccount),
           state.accounts.length <= 1 ? h("p", { className: "vp-hint" }, t("noAccounts")) : null,
+          h("p", { className: "vp-hint" }, t("usageNote")),
+          h("div", { className: "vp-card", key: "model-display" },
+            h("div", { className: "vp-sectionHead" }, h("span", { className: "vp-accountLabel" }, t("modelDisplay"))),
+            h("div", { className: "vp-formGrid" },
+              checkField("featuredModelsOnly", "featuredOnly", true),
+              textareaField("visibleModels", "visibleModels", "visibleModelsPlaceholder", currentListField),
+              textareaField("modelNames", "modelNames", "modelNamesPlaceholder", (key) => currentPairField(key, "="))),
+            h("div", { className: "vp-row" },
+              h("button", {
+                type: "button", className: "vp-btn vp-btnPrimary", disabled,
+                onClick: () => {
+                  const keys = ["featuredModelsOnly", "visibleModels", "modelNames"];
+                  saveSection(keys, "modelSaved", () => ({
+                    featuredModelsOnly: currentBoolField("featuredModelsOnly", true),
+                    visibleModels: parseListText(currentListField("visibleModels")),
+                    modelNames: parsePairLines(currentPairField("modelNames", "="), "=", (value) => value, t("invalidMap")),
+                  }));
+                },
+              }, t("saveSection")))),
+          h("div", { className: "vp-card", key: "context-settings" },
+            h("div", { className: "vp-sectionHead" }, h("span", { className: "vp-accountLabel" }, t("contextTitle"))),
+            h("div", { className: "vp-formGrid" },
+              numberField("contextWindow", "contextWindow"),
+              numberField("maxOutputTokens", "maxOutputTokens"),
+              textareaField("contextWindowOverrides", "contextWindowOverrides", "contextWindowOverrides", (key) => currentPairField(key, "="))),
+            h("div", { className: "vp-row" },
+              h("button", {
+                type: "button", className: "vp-btn vp-btnPrimary", disabled,
+                onClick: () => {
+                  const keys = ["contextWindow", "maxOutputTokens", "contextWindowOverrides"];
+                  saveSection(keys, "contextSaved", () => ({
+                    contextWindow: parseOptionalInt(currentTextField("contextWindow")),
+                    maxOutputTokens: parseOptionalInt(currentTextField("maxOutputTokens")),
+                    contextWindowOverrides: parsePairLines(
+                      currentPairField("contextWindowOverrides", "="),
+                      "=",
+                      (value) => parsePositiveInt(value, t("invalidNumber")),
+                      t("invalidMap"),
+                    ),
+                  }));
+                },
+              }, t("saveSection")))),
+          h("div", { className: "vp-card", key: "advanced-settings" },
+            h("div", { className: "vp-sectionHead" }, h("span", { className: "vp-accountLabel" }, t("advancedTitle"))),
+            h("div", { className: "vp-formGrid" },
+              textField("apiBase", "apiBase", "https://ai-gateway.vercel.sh/v1"),
+              listField("providerOrder", "providerOrder", t("providerPlaceholder")),
+              listField("providerOnly", "providerOnly", t("providerPlaceholder")),
+              selectField("providerSort", "providerSort", [
+                ["", "providerSortDefault"],
+                ["cost", "sortCost"],
+                ["ttft", "sortTtft"],
+                ["tps", "sortTps"],
+              ]),
+              checkField("sessionAffinity", "sessionAffinity", true),
+              selectField("caching", "caching", [
+                ["", "cachingDefault"],
+                ["auto", "cachingAuto"],
+              ]),
+              checkField("zdr", "zdr", false),
+              textField("reportingUser", "reportingUser"),
+              listField("reportingTags", "reportingTags", "tag1, tag2"),
+              textareaField("zdrOverrides", "zdrOverrides", "zdrOverrides", (key) => currentPairField(key, "=")),
+              numberField("requestTimeoutMs", "requestTimeoutMs"),
+              numberField("streamIdleTimeoutMs", "streamIdleTimeoutMs"),
+              textField("modelsCachePath", "modelsCachePath")),
+            h("div", { className: "vp-row" },
+              h("button", {
+                type: "button", className: "vp-btn vp-btnPrimary", disabled,
+                onClick: () => {
+                  const keys = [
+                    "apiBase", "providerOrder", "providerOnly", "providerSort", "sessionAffinity",
+                    "caching", "reportingUser", "reportingTags", "zdr", "zdrOverrides",
+                    "requestTimeoutMs", "streamIdleTimeoutMs", "modelsCachePath",
+                  ];
+                  saveSection(keys, "advancedSaved", () => ({
+                    apiBase: currentTextField("apiBase").trim() || undefined,
+                    providerOrder: parseListText(currentListField("providerOrder")),
+                    providerOnly: parseListText(currentListField("providerOnly")),
+                    providerSort: currentTextField("providerSort") || undefined,
+                    sessionAffinity: currentBoolField("sessionAffinity", true),
+                    caching: currentTextField("caching") || undefined,
+                    reportingUser: currentTextField("reportingUser").trim() || undefined,
+                    reportingTags: parseListText(currentListField("reportingTags")),
+                    zdr: currentBoolField("zdr", false),
+                    zdrOverrides: parsePairLines(
+                      currentPairField("zdrOverrides", "="),
+                      "=",
+                      (value) => parseBooleanText(value, t("invalidMap")),
+                      t("invalidMap"),
+                    ),
+                    requestTimeoutMs: parseOptionalInt(currentTextField("requestTimeoutMs")),
+                    streamIdleTimeoutMs: parseOptionalInt(currentTextField("streamIdleTimeoutMs")),
+                    modelsCachePath: currentTextField("modelsCachePath").trim() || undefined,
+                  }));
+                },
+              }, t("saveSection")))),
           h("div", { className: "vp-card" },
             h("div", { className: "vp-cardHead" }, h("span", { className: "vp-accountLabel" }, t("addTitle"))),
             h("p", { className: "vp-hint" }, t("addHint")),
@@ -532,7 +1039,43 @@ window.__ModuleLoader__.load({
     function apply(ctx) {
       ctx.effect(() => ctx.locale.register("settings.vercel", { en: EN, zh: ZH }), "dsh-vercel-token-pass: settings copy");
       ctx.inject(["remote.settings", "remote.credentials"], (remoteCtx) => {
-        const api = createApi(remoteCtx.remote.settings, remoteCtx.remote.credentials);
+        let usageNamespace;
+        let usageMountError = "";
+        remoteCtx.effect(() => {
+          if (typeof remoteCtx.remote.$mount !== "function") {
+            usageMountError = "The client remote service cannot mount plugin namespaces.";
+            return undefined;
+          }
+          let cancelled = false;
+          let unmount;
+          remoteCtx.remote.$mount(CREDITS_REMOTE_CONTRIBUTION).then((dispose) => {
+            if (cancelled) {
+              dispose();
+              return;
+            }
+            unmount = dispose;
+            remoteCtx.inject(["remote.vercel"], (namespaceCtx) => {
+              const namespace = namespaceCtx.remote.vercel;
+              usageNamespace = namespace;
+              namespaceCtx.effect(() => () => {
+                if (usageNamespace === namespace) usageNamespace = undefined;
+              }, "dsh-vercel-token-pass: usage namespace");
+            });
+          }, (error) => {
+            usageMountError = errorText(error);
+          });
+          return () => {
+            cancelled = true;
+            usageNamespace = undefined;
+            if (unmount !== undefined) unmount();
+          };
+        }, "dsh-vercel-token-pass: usage remote");
+        const api = createApi(
+          remoteCtx.remote.settings,
+          remoteCtx.remote.credentials,
+          () => usageNamespace,
+          () => usageMountError,
+        );
         ctx.slots.inject("settings.section", () => ctx.slots.register({
           name: "settings.section",
           id: "vercel",

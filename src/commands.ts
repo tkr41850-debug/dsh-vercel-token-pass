@@ -1,9 +1,9 @@
 /**
  * `/vercel` slash command — Vercel AI Gateway / Token Pass provider details.
  *
- * Vercel does not expose a public API for Token Pass plan usage, so this
- * reports configuration, credential presence, model visibility, ZDR state and
- * the documented limit semantics, with a link to the dashboard Token Pass tab.
+ * Live credit and Token Pass window figures come from each account's
+ * `/v1/credits` response; configuration, model visibility, ZDR state and the
+ * documented limit semantics are reported even when usage is unavailable.
  */
 import type { Context } from '@deepseek-ai/cordis'
 import type { CommandDefinition } from '@deepseek-ai/dsh-commands'
@@ -47,6 +47,35 @@ export function commandDefinition(deps: VercelCommandDeps): CommandDefinition {
           if (account.cooldownUntil === undefined) return `${account.id}(${account.label})`
           return `${account.id}(${account.label}, cooling until ${new Date(account.cooldownUntil).toISOString()}: ${account.reason})`
         }).join(', ')
+        let credits: Awaited<ReturnType<VercelAdapter['accountCredits']>> | undefined
+        try {
+          credits = await deps.adapter.accountCredits?.()
+        } catch {
+          credits = undefined
+        }
+        const usageLines: string[] = []
+        if (credits?.error !== undefined) {
+          usageLines.push(`- Usage lookup failed: ${credits.error}`)
+        } else if (credits !== undefined && credits.accounts.length > 0) {
+          for (const account of credits.accounts) {
+            if (account.error !== undefined) {
+              usageLines.push(`- ${account.id} (${account.label}): usage unavailable: ${account.error}`)
+              continue
+            }
+            if (account.credits === undefined) continue
+            const parts = [`balance ${account.credits.balance}`, `total used ${account.credits.totalUsed}`]
+            if (account.credits.tokenPass === null) {
+              parts.push('no active Token Pass')
+            } else {
+              parts.push(`Token Pass remaining ${account.credits.tokenPass.remaining ?? 'unknown'}${account.credits.tokenPass.resetsAt === null ? '' : ` (resets ${account.credits.tokenPass.resetsAt})`}`)
+              const window = account.credits.tokenPass.window
+              if (window !== null) parts.push(`5-hour ${window.used}/${window.limit}${window.resetsAt === null ? '' : ` (resets ${window.resetsAt})`}`)
+            }
+            usageLines.push(`- ${account.id} (${account.label}): ${parts.join('; ')}`)
+          }
+        } else {
+          usageLines.push('- No configured account key; usage was not queried.')
+        }
         const lines = [
           DISPLAY_NAME,
           `Provider route: ${PROVIDER}`,
@@ -61,9 +90,11 @@ export function commandDefinition(deps: VercelCommandDeps): CommandDefinition {
           'Token Pass usage and plan:',
           '- Token Pass ($5/month): 5-hour window limited to 20% of the monthly allowance, plus the monthly allowance; no weekly window.',
           '- Token Pass Plus ($20/month): monthly allowance with no 5-hour window.',
-          '- Live allowance, 5-hour usage and UTC resets: open the Vercel dashboard Token Pass tab:',
+          '- Live balance, Token Pass remaining, 5-hour window and UTC resets (from /v1/credits):',
+          ...usageLines,
+          '- Dashboard Token Pass tab:',
           `  ${TOKEN_PASS_DASHBOARD_URL}`,
-          '- This plugin maps 429 (5-hour limit, with Retry-After) and 403 (monthly/scope) responses to DSH rate-limit/quota errors; Vercel exposes no public API for the live quota.',
+          '- This plugin maps 429 (5-hour limit, with Retry-After) and 403 (monthly/scope) responses to DSH rate-limit/quota errors.',
         ]
         return { kind: 'success', text: lines.join('\n') }
       } catch (error: unknown) {

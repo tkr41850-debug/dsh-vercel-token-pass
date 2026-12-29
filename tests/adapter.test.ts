@@ -48,6 +48,7 @@ test('VercelAdapter sends auth, body and streams SSE chunks', async () => {
     model: 'deepseek/deepseek-v4.1-flash',
     messages: [createUserMessage({ source: { kind: 'user' }, content: [{ type: 'text', text: 'hello' }] })],
     maxTokens: 128,
+    sessionId: 'sess-1' as never,
   })) chunks.push(chunk)
 
   const chat = requests.find((request) => request.url.endsWith('/chat/completions'))
@@ -60,7 +61,7 @@ test('VercelAdapter sends auth, body and streams SSE chunks', async () => {
   assert.equal(body.model, 'deepseek/deepseek-v4.1-flash')
   assert.equal(body.max_tokens, 128)
   assert.equal(body.stream, true)
-  assert.deepEqual(body.providerOptions, { gateway: { zeroDataRetention: true } })
+  assert.deepEqual(body.providerOptions, { gateway: { zeroDataRetention: true, sessionId: 'sess-1' } })
   assert.deepEqual(body.messages, [{ role: 'user', content: 'hello' }])
   assert.deepEqual(chunks, [
     { type: 'block-start', index: 0, blockType: 'text' },
@@ -287,4 +288,60 @@ test('VercelAdapter reports cooling-down when every account is exhausted', async
     for await (const _chunk of streamFrom(adapter)) { /* consume */ }
   }, (error: { code?: string; message?: string }) => error.code === 'RATE_LIMIT' && /cooling down/.test(error.message ?? ''))
   assert.equal(chatCalls, 2)
+})
+
+test('VercelAdapter rotates from a 402 budget rejection to the next account', async () => {
+  const seen: string[] = []
+  const fetchImpl = async (url: string, init?: RequestInit) => {
+    if (url.endsWith('/models')) return new Response(JSON.stringify(catalogPayload), { status: 200 })
+    const authorization = String((init?.headers as Record<string, string>).authorization)
+    seen.push(authorization)
+    if (authorization === 'Bearer budget-key') {
+      return new Response(JSON.stringify({ error: { message: 'API key budget exceeded. Current spend: $10.00, limit: $10.00.', type: 'quota_for_entity_exceeded' } }), {
+        status: 402,
+        headers: { 'content-type': 'application/json' },
+      })
+    }
+    return new Response('data: {"choices":[{"delta":{"content":"ok"},"finish_reason":"stop"}]}\n\ndata: [DONE]\n\n', {
+      status: 200,
+      headers: { 'content-type': 'text/event-stream' },
+    })
+  }
+  const config = resolveConfig({
+    accounts: [
+      { label: 'Budgeted', apiKey: 'budget-key' },
+      { label: 'Backup', apiKey: 'backup-key' },
+    ],
+  })
+  const adapter = new VercelAdapter({ ctx: fakeCtx(), getConfig: () => config, fetchImpl })
+  const chunks = []
+  for await (const chunk of adapter.stream({
+    provider: 'vercel',
+    model: 'deepseek/deepseek-v4.1-flash',
+    messages: [createUserMessage({ source: { kind: 'user' }, content: [{ type: 'text', text: 'hello' }] })],
+  })) chunks.push(chunk)
+  assert.deepEqual(seen, ['Bearer budget-key', 'Bearer backup-key'])
+  assert.equal(chunks.find((chunk) => chunk.type === 'text-delta')?.text, 'ok')
+  const budgeted = adapter.accountStatus().find((account) => account.id === 'account-2')
+  assert.equal(budgeted?.reason, 'quota')
+  assert.ok((budgeted?.cooldownUntil ?? 0) > Date.now())
+})
+
+test('VercelAdapter reports credits per configured account without exposing keys', async () => {
+  const requests: string[] = []
+  const fetchImpl = async (url: string, init?: RequestInit) => {
+    requests.push(`${url} ${String((init?.headers as Record<string, string>).authorization)}`)
+    return new Response(JSON.stringify({
+      balance: '5.00',
+      token_pass: { remaining: '9.00', resets_at: '2027-01-01T00:00:00.000Z', window: { limit: '4.00', used: '1.00', started_at: null, resets_at: null } },
+      total_used: '3.00',
+    }), { status: 200 })
+  }
+  const config = resolveConfig({ accounts: [{ label: 'Team B', apiKey: 'team-b-key' }] })
+  const adapter = new VercelAdapter({ ctx: fakeCtx(), getConfig: () => config, fetchImpl })
+  const report = await adapter.accountCredits()
+  assert.equal(report.accounts.length, 1)
+  assert.equal(report.accounts[0]?.id, 'account-2')
+  assert.equal(report.accounts[0]?.credits?.tokenPass?.remaining, '9.00')
+  assert.ok(requests[0]?.startsWith('https://ai-gateway.vercel.sh/v1/credits Bearer team-b-key'))
 })

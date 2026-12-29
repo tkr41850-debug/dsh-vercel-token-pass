@@ -19,6 +19,7 @@ import { resolveAccountKey, zdrModeFor, type ResolvedAccount, type ResolvedConfi
 import { loadVercelCatalog, lookupVercelModel, listVercelModels, resolveVercelModel, type FetchLike, type VercelCatalogModel } from './catalog.ts'
 import { buildChatRequestBody } from './request.ts'
 import { streamOpenAIChunks } from './stream.ts'
+import { fetchVercelCredits, type VercelCreditsReport } from './credits.ts'
 
 const MAX_REQUEST_IMAGE_LONG_EDGE = 1568
 const MAX_REQUEST_IMAGE_BYTES = 1024 * 1024
@@ -103,6 +104,7 @@ function httpError(status: number, body: string, headers: Headers): LlmError {
   if (status === 401) code = 'AUTH'
   else if (status === 403) code = isQuotaExceededError(text) || /token pass|credit|allowance|billing|budget/.test(text) ? 'QUOTA' : 'AUTH'
   else if (status === 429) code = isQuotaExceededError(text) ? 'QUOTA' : 'RATE_LIMIT'
+  else if (status === 402) code = 'QUOTA'
   else if (status === 400) code = isContextWindowExceededError(text) ? 'CONTEXT_WINDOW_EXCEEDED' : 'INVALID_REQUEST'
   else if (status === 404) code = /model/.test(text) ? 'UNKNOWN_MODEL' : 'INVALID_REQUEST'
   else if (status === 408 || status === 504) code = 'TIMEOUT'
@@ -177,6 +179,9 @@ function classifyAccountFailure(status: number, error: LlmError, headers: Header
       reason: error.code === 'QUOTA' ? 'quota' : 'rate-limit',
     }
   }
+  if (status === 402) {
+    return { mark: true, cooldownMs: retryAfter ?? DEFAULT_QUOTA_COOLDOWN_MS, reason: 'quota' }
+  }
   return { mark: false, cooldownMs: 0, reason: 'quota' }
 }
 
@@ -209,6 +214,42 @@ export class VercelAdapter extends LlmAdapter {
       if (failure === undefined || failure.cooldownUntil <= now) return { id: account.id, label: account.label }
       return { id: account.id, label: account.label, cooldownUntil: failure.cooldownUntil, reason: failure.reason }
     })
+  }
+
+  /**
+   * Team AI Gateway credits and Token Pass windows for each configured account.
+   * Failures stay per-account so one bad key does not hide the others.
+   */
+  async accountCredits(): Promise<VercelCreditsReport> {
+    const config = this.getConfig()
+    let keys: ResolvedAccountKey[]
+    try {
+      keys = await this.resolveAccountKeys()
+    } catch (error) {
+      return {
+        accounts: [],
+        fetchedAt: Date.now(),
+        error: error instanceof Error ? error.message : String(error),
+      }
+    }
+    const accounts = await Promise.all(keys.map(async ({ account, key }) => {
+      try {
+        const credits = await fetchVercelCredits({
+          apiBase: config.apiBase,
+          apiKey: key,
+          ...(this.fetchImpl === undefined ? {} : { fetchImpl: this.fetchImpl }),
+        })
+        return { id: account.id, label: account.label, configured: true, credits }
+      } catch (error) {
+        return {
+          id: account.id,
+          label: account.label,
+          configured: true,
+          error: error instanceof Error ? error.message : String(error),
+        }
+      }
+    }))
+    return { accounts, fetchedAt: Date.now() }
   }
 
   private async resolveAccountKeys(): Promise<ResolvedAccountKey[]> {
@@ -309,6 +350,7 @@ export class VercelAdapter extends LlmAdapter {
       ...(options.stop === undefined ? {} : { stop: options.stop }),
       ...(options.reasoningEffort === undefined ? {} : { reasoningEffort: options.reasoningEffort }),
       ...(zdrModeFor(config, options.model) === 'on' ? { zeroDataRetention: true } : {}),
+      ...(options.sessionId === undefined ? {} : { sessionId: String(options.sessionId) }),
       ...(readImage === undefined ? {} : { readImage }),
       config,
     })
@@ -363,7 +405,7 @@ export class VercelAdapter extends LlmAdapter {
         const text = await response.text().catch(() => '')
         const error = httpError(response.status, text, response.headers)
         lastError = error
-        if (response.status === 401 || response.status === 403 || response.status === 429) {
+        if (response.status === 401 || response.status === 402 || response.status === 403 || response.status === 429) {
           const failure = classifyAccountFailure(response.status, error, response.headers)
           if (failure.mark) {
             this.accountFailures.set(selection.account.id, {

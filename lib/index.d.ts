@@ -65,6 +65,16 @@ interface Config {
   providerOrder?: string[];
   /** Optional AI Gateway provider restriction (`providerOptions.gateway.only`). */
   providerOnly?: string[];
+  /** Optional AI Gateway provider sort metric (`providerOptions.gateway.sort`). */
+  providerSort?: 'cost' | 'ttft' | 'tps';
+  /** Keep a conversation pinned to its cache provider; defaults to true. */
+  sessionAffinity?: boolean;
+  /** Optional AI Gateway automatic caching mode (`providerOptions.gateway.caching`). */
+  caching?: 'auto';
+  /** Reporting user attached to gateway requests. */
+  reportingUser?: string;
+  /** Reporting tags attached to gateway requests (up to 10). */
+  reportingTags?: string[];
   /** Require zero-data-retention providers for chat requests; defaults to false. */
   zdr?: boolean;
   /** Per-model ZDR exceptions; only `false` exempts a model while zdr is on. */
@@ -92,6 +102,11 @@ interface ResolvedConfig {
   maxOutputTokens?: number;
   providerOrder: readonly string[];
   providerOnly: readonly string[];
+  providerSort?: 'cost' | 'ttft' | 'tps';
+  sessionAffinity: boolean;
+  caching?: 'auto';
+  reportingUser?: string;
+  reportingTags: readonly string[];
   zdr: boolean;
   zdrOverrides: Readonly<Record<string, boolean>>;
   requestTimeoutMs: number;
@@ -134,6 +149,35 @@ declare function lookupVercelModel(config: ResolvedConfig, modelId: string, fetc
 declare function listVercelModels(provider: string, config: ResolvedConfig, fetchImpl?: FetchLike, signal?: AbortSignal, source?: readonly VercelCatalogModel[]): Promise<readonly LlmModelInfo[]>;
 /** Resolve exact metadata for one model, including featured models outside a filtered picker. */
 declare function resolveVercelModel(provider: string, modelId: string, config: ResolvedConfig, fetchImpl?: FetchLike, signal?: AbortSignal, source?: readonly VercelCatalogModel[]): Promise<LlmResolvedModelInfo>;
+/** Read AI Gateway credits, Token Pass allowance and 5-hour window state. */
+interface VercelCreditWindow {
+  limit: string;
+  used: string;
+  startedAt: string | null;
+  resetsAt: string | null;
+}
+interface VercelTokenPass {
+  remaining: string | null;
+  resetsAt: string | null;
+  window: VercelCreditWindow | null;
+}
+interface VercelCredits {
+  balance: string;
+  totalUsed: string;
+  tokenPass: VercelTokenPass | null;
+}
+interface AccountCreditsResult {
+  id: string;
+  label: string;
+  configured: boolean;
+  credits?: VercelCredits;
+  error?: string;
+}
+interface VercelCreditsReport {
+  accounts: AccountCreditsResult[];
+  fetchedAt: number;
+  error?: string;
+}
 type AccountFailureReason = 'auth' | 'rate-limit' | 'quota';
 interface VercelAdapterDeps {
   ctx: Context;
@@ -154,6 +198,11 @@ declare class VercelAdapter extends LlmAdapter {
     cooldownUntil?: number;
     reason?: AccountFailureReason;
   }>;
+  /**
+   * Team AI Gateway credits and Token Pass windows for each configured account.
+   * Failures stay per-account so one bad key does not hide the others.
+   */
+  accountCredits(): Promise<VercelCreditsReport>;
   private resolveAccountKeys;
   private selectAccount;
   private coolingError;
@@ -211,6 +260,7 @@ interface BuildChatRequestInput {
   stop?: readonly string[];
   reasoningEffort?: ReasoningEffortId;
   zeroDataRetention?: boolean;
+  sessionId?: string;
   readImage?: (ref: ImageAttachmentRef) => Promise<string>;
   config: ResolvedConfig;
 }
@@ -230,7 +280,13 @@ interface ChatRequestBody {
     gateway: {
       order?: string[];
       only?: string[];
+      sort?: 'cost' | 'ttft' | 'tps';
+      caching?: 'auto';
+      sessionId?: string;
+      sessionAffinity?: boolean;
       zeroDataRetention?: boolean;
+      user?: string;
+      tags?: string[];
     };
   };
 }

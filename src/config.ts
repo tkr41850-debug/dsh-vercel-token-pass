@@ -78,6 +78,16 @@ export interface Config {
   providerOrder?: string[]
   /** Optional AI Gateway provider restriction (`providerOptions.gateway.only`). */
   providerOnly?: string[]
+  /** Optional AI Gateway provider sort metric (`providerOptions.gateway.sort`). */
+  providerSort?: 'cost' | 'ttft' | 'tps'
+  /** Keep a conversation pinned to its cache provider; defaults to true. */
+  sessionAffinity?: boolean
+  /** Optional AI Gateway automatic caching mode (`providerOptions.gateway.caching`). */
+  caching?: 'auto'
+  /** Reporting user attached to gateway requests. */
+  reportingUser?: string
+  /** Reporting tags attached to gateway requests (up to 10). */
+  reportingTags?: string[]
   /** Require zero-data-retention providers for chat requests; defaults to false. */
   zdr?: boolean
   /** Per-model ZDR exceptions; only `false` exempts a model while zdr is on. */
@@ -105,6 +115,11 @@ export const Config: z<Config> = z.object(markVolatileFields({
   maxOutputTokens: z.number().min(1).max(MAX_OUTPUT_TOKENS).step(1),
   providerOrder: z.array(z.string()),
   providerOnly: z.array(z.string()),
+  providerSort: z.union(['cost', 'ttft', 'tps'] as const),
+  sessionAffinity: z.boolean(),
+  caching: z.union(['auto'] as const),
+  reportingUser: z.string(),
+  reportingTags: z.array(z.string()),
   zdr: z.boolean(),
   zdrOverrides: z.dict(z.boolean()),
   requestTimeoutMs: z.number().min(1).max(MAX_TIMER_DELAY_MS),
@@ -127,6 +142,11 @@ export interface ResolvedConfig {
   maxOutputTokens?: number
   providerOrder: readonly string[]
   providerOnly: readonly string[]
+  providerSort?: 'cost' | 'ttft' | 'tps'
+  sessionAffinity: boolean
+  caching?: 'auto'
+  reportingUser?: string
+  reportingTags: readonly string[]
   zdr: boolean
   zdrOverrides: Readonly<Record<string, boolean>>
   requestTimeoutMs: number
@@ -273,6 +293,15 @@ export function resolveConfig(input: Config = {}): ResolvedConfig {
     ...(maxOutputTokens === undefined || maxOutputTokens > MAX_OUTPUT_TOKENS ? {} : { maxOutputTokens }),
     providerOrder: readStringList(config.providerOrder),
     providerOnly: readStringList(config.providerOnly),
+    ...(config.providerSort === 'cost' || config.providerSort === 'ttft' || config.providerSort === 'tps'
+      ? { providerSort: config.providerSort }
+      : {}),
+    sessionAffinity: config.sessionAffinity !== false,
+    ...(config.caching === 'auto' ? { caching: 'auto' as const } : {}),
+    ...(typeof config.reportingUser === 'string' && config.reportingUser.trim() !== ''
+      ? { reportingUser: config.reportingUser.trim() }
+      : {}),
+    reportingTags: readStringList(config.reportingTags).slice(0, 10),
     zdr: config.zdr === true,
     zdrOverrides: readBooleanMap(config.zdrOverrides),
     requestTimeoutMs: positiveInt(config.requestTimeoutMs) ?? DEFAULT_REQUEST_TIMEOUT_MS,

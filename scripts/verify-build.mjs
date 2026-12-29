@@ -172,6 +172,33 @@ const credentialsRemote = {
     return { ok: true }
   },
 }
+const creditsValue = {
+  accounts: [{
+    id: 'default',
+    label: 'Default',
+    configured: true,
+    credits: {
+      balance: '95.50',
+      totalUsed: '4.50',
+      tokenPass: {
+        remaining: '12.34',
+        resetsAt: '2027-01-01T00:00:00.000Z',
+        window: {
+          limit: '4.00',
+          used: '1.25',
+          startedAt: '2026-12-29T12:00:00.000Z',
+          resetsAt: '2026-12-29T17:00:00.000Z',
+        },
+      },
+    },
+  }],
+  fetchedAt: 1798530000000,
+}
+const vercelRemote = {
+  async credits() {
+    return { ok: true, value: structuredClone(creditsValue) }
+  },
+}
 const slots = []
 const locales = []
 const clientCtx = {
@@ -182,7 +209,22 @@ const clientCtx = {
   },
   inject(deps, callback) {
     if (deps.includes('remote.settings') && deps.includes('remote.credentials')) {
-      callback({ remote: { settings: settingsRemote, credentials: credentialsRemote } })
+      callback({
+        remote: {
+          settings: settingsRemote,
+          credentials: credentialsRemote,
+          async $mount() { return () => {} },
+        },
+        effect(fn) { fn(); return () => {} },
+        inject(innerDeps, innerCallback) {
+          if (innerDeps.includes('remote.vercel')) {
+            innerCallback({
+              remote: { vercel: vercelRemote },
+              effect(fn) { fn(); return () => {} },
+            })
+          }
+        },
+      })
     }
   },
   slots: {
@@ -220,5 +262,10 @@ assert.match(rendered, /settings\.vercel:title/)
 assert.match(rendered, /settings\.vercel:defaultAccount/)
 assert.match(rendered, /settings\.vercel:addTitle/)
 assert.match(rendered, /settings\.vercel:activeTitle/)
+assert.match(rendered, /settings\.vercel:modelDisplay/)
+assert.match(rendered, /settings\.vercel:contextTitle/)
+assert.match(rendered, /settings\.vercel:advancedTitle/)
+assert.match(rendered, /\$12\.34/)
+assert.match(rendered, /\$1\.25 \/ \$4\.00/)
 assert.doesNotMatch(rendered, /settings\.vercel:errorFallback/)
 console.log('build ok: lib/index.js loads the vercel provider, /vercel command and configurable client settings')
