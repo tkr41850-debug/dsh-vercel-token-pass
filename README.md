@@ -7,10 +7,10 @@ Forked and adapted from [`Mars-Sea/dsh-commandcode-provider`](https://github.com
 ## What it provides
 
 - Registers the `vercel` provider route and a Models-page card.
-- Uses Vercel's public `GET /v1/models` catalog for context windows, output limits, input modalities, reasoning effort levels and **live per-model list prices**, with an optional disk cache fallback (`modelsCachePath`). The Model display group shows the fetched input/output/cache rates (USD per 1M tokens) with provider/tier caveats.
+- Uses Vercel's public `GET /v1/models` catalog for context windows, output limits, input modalities, reasoning effort levels and **live per-model list prices**, with an optional disk cache fallback (`modelsCachePath`). The Model display picker shows per-model allowance/price metadata on hover, and a collapsed **Live list prices** disclosure shows the fetched input/output/cache rates (USD per 1M tokens) with provider/tier caveats.
 - **Token Pass featured models only by default**; `visibleModels` selects an explicit picker allowlist and `featuredModelsOnly: false` lists the whole language catalog. Featured models carry a **Token Pass** badge.
 - OpenAI-compatible `POST /v1/chat/completions` streaming with text, reasoning, tool calls, usage and cache accounting; tool parameter schemas are normalized to an object root.
-- **Settings → Vercel AI Gateway**: collapsible **Accounts** (open by default), **Model display**, **Context** and **Advanced** groups with summaries like Command Code; fold state persists in browser storage. Add multiple API keys (standard or Token Pass-scoped) in the plugin menu; keys are stored in the local DSH credential store and never shown again, with one default account plus as many additional accounts as you add. Environment variables (`AI_GATEWAY_API_KEY`, `VERCEL_OIDC_TOKEN`) remain optional fallbacks. The page also shows live Token Pass remaining allowance, the 5-hour window, resets and AI Gateway credits via `GET /v1/credits`.
+- **Settings → Vercel AI Gateway**: collapsible **Accounts** (open by default), **Model display**, **Context** and **Advanced** groups with summaries like Command Code; fold state persists in browser storage. Model display has a searchable multi-select model picker with per-model metadata, custom display names as editable rows, and a single staged **Discard / Save** footer. Context and Advanced use row-style controls, toggle switches, model pickers for context overrides/ZDR exceptions and a global save bar. Add multiple API keys (standard or Token Pass-scoped) in the plugin menu; keys are stored in the local DSH credential store and never shown again, with one default account plus as many additional accounts as you add. Environment variables (`AI_GATEWAY_API_KEY`, `VERCEL_OIDC_TOKEN`) remain optional fallbacks. The page also shows live Token Pass remaining allowance, the 5-hour window, resets and AI Gateway credits via `GET /v1/credits`.
 - The same page exposes **Model display**, **Context** and **Advanced** settings (featured/visible models, display names, context and output limits, routing, sort, session affinity, caching, ZDR, reporting metadata, timeouts and cache path).
 - Reactive key rotation on 401/402/403/429, optional preferred-account pinning in the menu, and per-model `modelAccountRules` in profile config.
 - Optional AI Gateway provider routing via `providerOrder` / `providerOnly` / `providerSort` (`providerOptions.gateway.order` / `.only` / `.sort`), session affinity via `sessionAffinity`, caching via `caching: 'auto'`, and reporting metadata via `reportingUser` / `reportingTags`.
@@ -22,6 +22,8 @@ Forked and adapted from [`Mars-Sea/dsh-commandcode-provider`](https://github.com
 ## Token Pass notes
 
 Token Pass credit applies automatically to featured models while the team has allowance remaining; you do not need to set provider order for that. A **Token Pass-scoped key** locks requests to the `token-pass` provider and caps spend at the pass, so only featured models are accepted. With a standard credential or OIDC token, requests can fall back to AI Gateway credits when the pass is exhausted. See Vercel's [Token Pass models and routing](https://vercel.com/docs/ai-gateway/token-pass/models-and-routing).
+
+The **$5/month** Token Pass price is the subscription price, not the monthly allowance. The monthly allowance covers up to **$100 in list-price usage** on Token Pass (varies by model: for example DeepSeek V4.1 Flash $50 off-peak, GLM 5.4 $75, Kimi K3/K3.1 Pro, Amazon Ergo and GLM 5.3 Flash $25), and Token Pass Plus ($20/month) covers twice those amounts, up to **$200 in list-price usage**. `/v1/credits` reports the remaining allowance in USD, which can therefore exceed $5; the dashboard Token Pass tab shows the percentage used. The plugin's usage card therefore labels the figure **Monthly allowance left**.
 
 Featured model ids as of implementation:
 
@@ -78,7 +80,7 @@ You can also install a tagged release tarball from the GitHub Releases page:
 
 ```sh
 dsh plugin --profile web add \
-  https://github.com/tkr41850-debug/dsh-vercel-token-pass/releases/download/v0.5.3/dsh-vercel-token-pass-0.5.3.tgz
+  https://github.com/tkr41850-debug/dsh-vercel-token-pass/releases/download/v0.6.0/dsh-vercel-token-pass-0.6.0.tgz
 ```
 
 For local development, clone this repository and link the checkout:
@@ -186,6 +188,8 @@ Example row (`cordis.patch.yml`):
 | `modelsCachePath` | — | Optional disk cache of the public catalog; used only when live discovery fails. |
 | `requestTimeoutMs` / `streamIdleTimeoutMs` | `300000` | Header and stream-idle timeouts. |
 
+`apiBase`, `modelsCachePath`, `requestTimeoutMs` and `streamIdleTimeoutMs` remain profile-config fields; the Web settings page follows Command Code in hiding them, while the values keep working.
+
 ### Multiple keys and rotation
 
 Use **Settings → Vercel AI Gateway** to add keys: the default row stores `apiKeyEnv` (normally `AI_GATEWAY_API_KEY`), and **Add account** allocates a new credential reference (`AI_GATEWAY_API_KEY_2`, `AI_GATEWAY_API_KEY_3`, …) and stores the key in the DSH credential store. The menu also lets you rename, replace or clear keys, remove accounts and choose the preferred account. When a key returns `401` (invalid), `403` (quota/allowance), or `429` (rate/quota), the adapter cools that account down and retries the same request with the next usable key. `Retry-After` is honored; fallback cooldowns are 5 minutes for auth, 15 minutes for rate limits, and 1 hour for quota.
@@ -220,12 +224,12 @@ parts Vercel AI Gateway exposes. The full line-by-line mapping is in
 | --- | --- | --- |
 | Provider route, catalog, featured filter, `visibleModels`, `modelNames`, context/output tuning, disk cache | Adapted | `/v1/models`, Token Pass featured ids, optional cache |
 | `/vercel` provider-details command and settings page | Adapted | Reports route, credential presence, live `/v1/credits` balance/Token Pass/window figures, visible models, routing, ZDR state, documented limits and dashboard link |
-| Token Pass live plan/quota panel | Adapted | `GET /v1/credits` returns AI Gateway balance, Token Pass remaining/reset, and the 5-hour window limit/used/start/end; shown per account in Settings and `/vercel`. A `null` window (Token Pass Plus, legacy plans or no active window) is omitted rather than rendered as zero. Monthly allowance percentage is not exposed, only remaining USD. |
-| Usage windows | Adapted | Token Pass ($5/month): 5-hour window limited to 20% of monthly allowance plus monthly allowance; Token Pass Plus ($20/month): no 5-hour limit. Vercel defines no weekly window. HTTP `429` (with `Retry-After`), `402` budgets and `403` map to DSH rate-limit/quota errors. |
+| Token Pass live plan/quota panel | Adapted | `GET /v1/credits` returns AI Gateway balance, Token Pass remaining/reset, and the 5-hour window limit/used/start/end; shown per account in Settings and `/vercel`. A `null` window (Token Pass Plus, legacy plans or no active window) is omitted rather than rendered as zero. The $5/month plan includes a monthly allowance covering up to $100 in list-price usage (varies by model); Plus ($20/month) covers up to $200. Monthly allowance percentage and plan tier are not exposed, only remaining USD. |
+| Usage windows | Adapted | Token Pass ($5/month; up to $100 list-price usage, varies by model): 5-hour window limited to 20% of monthly allowance; Token Pass Plus ($20/month; up to $200): no 5-hour limit. Vercel defines no weekly window. HTTP `429` (with `Retry-After`), `402` budgets and `403` map to DSH rate-limit/quota errors. |
 | Zero Data Retention (ZDR) | Adapted | `zdr` sends per-request `providerOptions.gateway.zeroDataRetention: true`; `zdrOverrides[model] === false` exempts a model. Team-wide ZDR remains in AI Gateway Settings; Token Pass featured requests already satisfy Vercel ZDR/disallow-prompt-training policies. |
 | Response usage/cache accounting | Adapted | OpenAI-compatible `usage` fields, including prompt-cache and reasoning tokens when returned |
 | Multi-key rotation | Adapted | `accounts`, `activeAccount`, `modelAccountRules`; reactive retry on 401/402/403/429 with per-account cooldowns. Browser sign-in remains dashboard/CLI only. Keys on the same team still share one Token Pass allowance. |
-| Live model list prices | Adapted | `/v1/models` pricing is parsed and shown in Model display as USD per 1M tokens with provider/tier caveats. Upstream's local session/turn cost projection and price snapshots are not ported; `/v1/report` remains paid/opt-in. |
+| Live model list prices | Adapted | `/v1/models` pricing is parsed and shown in a collapsed **Live list prices** disclosure and model-picker hover details (USD per 1M tokens, provider/tier caveats). Upstream's local session/turn cost projection and price snapshots are not ported; `/v1/report` remains paid/opt-in. |
 | Custom usage analytics, web-search backend | Not ported | See audit for reasons; upstream's analytics views and price tables were Command Code-specific |
 
 Vercel's `GET /v1/credits` is the live source for balance, Token Pass remaining and the 5-hour window; the dashboard Token Pass tab remains authoritative for plan details. Vercel's `GET /v1/report` Custom Reporting API can aggregate cost/token usage by model, provider, tag or credential, but it is paid (Pro/Enterprise only, billed per query/write) and is not called automatically by this plugin. `/v1/generation` can look up one generation by id. Key creation/revocation is available through the Vercel REST API with a Vercel access token (`VERCEL_TOKEN`), not with an AI Gateway key; the plugin does not store or use a Vercel access token.
