@@ -78,7 +78,7 @@ You can also install a tagged release tarball from the GitHub Releases page:
 
 ```sh
 dsh plugin --profile web add \
-  https://github.com/tkr41850-debug/dsh-vercel-token-pass/releases/download/v0.5.2/dsh-vercel-token-pass-0.5.2.tgz
+  https://github.com/tkr41850-debug/dsh-vercel-token-pass/releases/download/v0.5.3/dsh-vercel-token-pass-0.5.3.tgz
 ```
 
 For local development, clone this repository and link the checkout:
@@ -220,7 +220,7 @@ parts Vercel AI Gateway exposes. The full line-by-line mapping is in
 | --- | --- | --- |
 | Provider route, catalog, featured filter, `visibleModels`, `modelNames`, context/output tuning, disk cache | Adapted | `/v1/models`, Token Pass featured ids, optional cache |
 | `/vercel` provider-details command and settings page | Adapted | Reports route, credential presence, live `/v1/credits` balance/Token Pass/window figures, visible models, routing, ZDR state, documented limits and dashboard link |
-| Token Pass live plan/quota panel | Adapted | `GET /v1/credits` returns AI Gateway balance, Token Pass remaining/reset, and the 5-hour window limit/used/start/end; shown per account in Settings and `/vercel`. Monthly allowance percentage is not exposed, only remaining USD. |
+| Token Pass live plan/quota panel | Adapted | `GET /v1/credits` returns AI Gateway balance, Token Pass remaining/reset, and the 5-hour window limit/used/start/end; shown per account in Settings and `/vercel`. A `null` window (Token Pass Plus, legacy plans or no active window) is omitted rather than rendered as zero. Monthly allowance percentage is not exposed, only remaining USD. |
 | Usage windows | Adapted | Token Pass ($5/month): 5-hour window limited to 20% of monthly allowance plus monthly allowance; Token Pass Plus ($20/month): no 5-hour limit. Vercel defines no weekly window. HTTP `429` (with `Retry-After`), `402` budgets and `403` map to DSH rate-limit/quota errors. |
 | Zero Data Retention (ZDR) | Adapted | `zdr` sends per-request `providerOptions.gateway.zeroDataRetention: true`; `zdrOverrides[model] === false` exempts a model. Team-wide ZDR remains in AI Gateway Settings; Token Pass featured requests already satisfy Vercel ZDR/disallow-prompt-training policies. |
 | Response usage/cache accounting | Adapted | OpenAI-compatible `usage` fields, including prompt-cache and reasoning tokens when returned |
