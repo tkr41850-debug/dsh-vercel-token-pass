@@ -171,6 +171,20 @@ Tests cover catalog normalization and fallback, request/message conversion, SSE 
 - `.github/workflows/release.yml` runs on `v*` tags (or manual dispatch), verifies the build, creates a GitHub Release with the packed tarball, and publishes to npm when an `NPM_TOKEN` repository secret is configured.
 - `.github/workflows/security.yml` runs a production dependency audit.
 
+## Provider details and parity
+
+This fork focuses on the Vercel AI Gateway transport and does **not** currently port the upstream Command Code provider's plan/quota/ZDR detail surfaces:
+
+| Area | Status in this plugin | Vercel equivalent |
+| --- | --- | --- |
+| Subscription plan / live quota panel | Not included | Token Pass tab in the Vercel dashboard: monthly allowance used, 5-hour window usage, and UTC reset times |
+| Usage windows | Not queried or displayed | Token Pass ($5/month) has a 5-hour window limited to 20% of the monthly allowance plus a monthly allowance; Token Pass Plus ($20/month) has no 5-hour limit. Vercel's docs define no weekly window. |
+| Limit handling | Reactive error mapping only | HTTP `429` for the 5-hour limit (with `Retry-After`), `403` when a Token Pass-scoped key is out of monthly credit or used on a non-featured model; both are mapped to DSH rate-limit/quota errors |
+| Zero Data Retention (ZDR) | Not configurable here | Token Pass featured-model requests satisfy Vercel's ZDR and disallow-prompt-training policies; team-wide ZDR is an AI Gateway Settings toggle; Vercel also supports per-request `providerOptions.gateway.zeroDataRetention` |
+| Response usage/cache accounting | Included | OpenAI-compatible `usage` fields, including prompt-cache and reasoning-token counts when returned |
+
+Vercel does not document a public REST API for reading Token Pass plan usage, so there is no reliable live 5-hour/monthly quota to display in the plugin. The dashboard Token Pass tab is the source of truth.
+
 ## Limitations
 
 - Command Code–specific features from upstream (account pools, browser sign-in, plan/quota dashboards, `/commandcode`, cost analytics, web search, TUI settings, model snapshot sync) are intentionally not part of this fork.
