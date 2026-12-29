@@ -78,8 +78,10 @@ For local development, clone this repository and link the checkout:
 
 ```sh
 git clone git@github.com:tkr41850-debug/dsh-vercel-token-pass.git
-dsh plugin --profile web add ./dsh-vercel-token-pass
-cd dsh-vercel-token-pass && npm ci && npm run build
+cd dsh-vercel-token-pass
+npm ci
+npm run build
+dsh plugin --profile web add "$PWD"
 ```
 
 `dsh plugin add` installs the dependency and activates the bundle. Restart DSH after installation or after changing environment credentials. If the bundle is present in the profile but not active, enable it on the **Plugins** page or add the bundle row to `~/.dsh/profiles/web/cordis.patch.yml`:
